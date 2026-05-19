@@ -109,7 +109,7 @@ function PaymentStatusToggle({
     <div className="relative bg-white border border-[#296341] rounded-full h-[32px] w-full max-w-[210px] flex items-center overflow-hidden">
       {/* Sliding background */}
       <div
-        className={`absolute h-full w-[55%] rounded-full transition-all duration-300 shadow-sm ${isPaid ? 'left-0 bg-green-500' : 'left-[45%] bg-[#ff4747]'
+        className={`absolute h-full w-1/2 rounded-full transition-all duration-300 shadow-sm ${isPaid ? 'left-0 bg-green-500' : 'left-1/2 bg-[#ff4747]'
           } border border-black z-0`}
       />
       {/* Labels */}

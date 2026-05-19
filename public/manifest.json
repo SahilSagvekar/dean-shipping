@@ -17,5 +17,44 @@
       "sizes": "512x512",
       "type": "image/png"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Passenger Booking",
+      "short_name": "Passenger",
+      "url": "/passenger-booking",
+      "icons": [
+        {
+          "src": "/shortcut-icon.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Cargo Booking",
+      "short_name": "Cargo",
+      "url": "/cargo-booking",
+      "icons": [
+        {
+          "src": "/shortcut-icon.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Vehicle Waitlist",
+      "short_name": "Vehicle",
+      "url": "/vehicle-booking",
+      "icons": [
+        {
+          "src": "/shortcut-icon.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ],
+  "categories": [
+    "business",
+    "productivity"
   ]
 }

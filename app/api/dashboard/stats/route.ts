@@ -184,7 +184,11 @@ export async function GET(request: NextRequest) {
                 take: 5,
             }),
             prisma.incidentReport.count({ where: { status: "OPEN" } }),
-            // Revenue chart data - group invoices by time buckets based on range
+            // Revenue chart data — bucketed by range
+            // today  → 6 x 4-hour buckets (00:00, 04:00, 08:00, 12:00, 16:00, 20:00)
+            // 7d     → 7 daily buckets (Mon, Tue … Sun)
+            // 30d    → 5 x weekly buckets (0-7 DAYS, 8-14 DAYS … 22-28 DAYS + remainder)
+            // all    → monthly buckets
             (async () => {
                 const invoices = await prisma.invoice.findMany({
                     where: {
@@ -194,70 +198,96 @@ export async function GET(request: NextRequest) {
                     orderBy: { createdAt: "asc" },
                 });
 
-                let numBuckets = 7;
-                let startTs: number;
-                let endTs: number;
+                // Don't return early — still build buckets showing $0 so chart renders
 
+                // ── TODAY: 6 x 4-hour buckets ──────────────────────────
                 if (range === "today") {
-                    numBuckets = 12; // Every 2 hours
-                    startTs = startDate.getTime();
-                    endTs = tomorrow.getTime();
-                } else if (range === "7d") {
-                    numBuckets = 7; // Daily
-                    startTs = startDate.getTime();
-                    endTs = tomorrow.getTime();
-                } else if (range === "30d") {
-                    numBuckets = 10; // Every 3 days
-                    startTs = startDate.getTime();
-                    endTs = tomorrow.getTime();
-                } else {
-                    // All time
-                    numBuckets = 12;
-                    if (invoices.length > 0) {
-                        startTs = invoices[0].createdAt.getTime();
-                        endTs = invoices[invoices.length - 1].createdAt.getTime() + 1000;
-                        if (endTs - startTs < 24 * 60 * 60 * 1000) {
-                            // If span is less than a day, show at least a day
-                            endTs = startTs + 24 * 60 * 60 * 1000;
-                        }
-                    } else {
-                        // No invoices at all, show last 7 days as empty
-                        const end = new Date();
-                        const start = new Date();
-                        start.setDate(start.getDate() - 7);
-                        startTs = start.getTime();
-                        endTs = end.getTime();
+                    const buckets = [];
+                    for (let i = 0; i < 6; i++) {
+                        const bStart = new Date(startDate);
+                        bStart.setHours(i * 4, 0, 0, 0);
+                        const bEnd = new Date(startDate);
+                        bEnd.setHours((i + 1) * 4, 0, 0, 0);
+                        const total = invoices
+                            .filter((inv) => inv.createdAt >= bStart && inv.createdAt < bEnd)
+                            .reduce((sum, inv) => sum + (inv.totalAmount || 0), 0);
+                        const hour = i * 4;
+                        const label = hour === 0 ? "12 AM" : hour < 12 ? `${hour} AM` : hour === 12 ? "12 PM" : `${hour - 12} PM`;
+                        buckets.push({ name: label, value: Math.round(total * 100) / 100 });
+                    }
+                    return buckets;
+                }
+
+                // ── 7D: 7 daily buckets ────────────────────────────────
+                if (range === "7d") {
+                    const buckets = [];
+                    for (let i = 0; i < 7; i++) {
+                        const bStart = new Date(startDate);
+                        bStart.setDate(bStart.getDate() + i);
+                        bStart.setHours(0, 0, 0, 0);
+                        const bEnd = new Date(bStart);
+                        bEnd.setDate(bEnd.getDate() + 1);
+                        const total = invoices
+                            .filter((inv) => inv.createdAt >= bStart && inv.createdAt < bEnd)
+                            .reduce((sum, inv) => sum + (inv.totalAmount || 0), 0);
+                        const label = bStart.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+                        buckets.push({ name: label, value: Math.round(total * 100) / 100 });
+                    }
+                    return buckets;
+                }
+
+                // ── 30D: 5 x 7-day buckets (matching the image style) ─
+                if (range === "30d") {
+                    const buckets = [];
+                    const weekRanges = [
+                        { label: "0-7 Days",   offset: 0, days: 7 },
+                        { label: "8-14 Days",  offset: 7, days: 7 },
+                        { label: "15-21 Days", offset: 14, days: 7 },
+                        { label: "22-28 Days", offset: 21, days: 7 },
+                        { label: "29-35 Days", offset: 28, days: 7 },
+                    ];
+                    for (const w of weekRanges) {
+                        const bStart = new Date(startDate);
+                        bStart.setDate(bStart.getDate() + w.offset);
+                        bStart.setHours(0, 0, 0, 0);
+                        const bEnd = new Date(bStart);
+                        bEnd.setDate(bEnd.getDate() + w.days);
+                        const total = invoices
+                            .filter((inv) => inv.createdAt >= bStart && inv.createdAt < bEnd)
+                            .reduce((sum, inv) => sum + (inv.totalAmount || 0), 0);
+                        buckets.push({ name: w.label, value: Math.round(total * 100) / 100 });
+                    }
+                    return buckets;
+                }
+
+                // ── ALL TIME: monthly buckets ──────────────────────────
+                if (invoices.length === 0) return [];
+
+                const firstDate = invoices[0].createdAt;
+                const lastDate = invoices[invoices.length - 1].createdAt;
+
+                // Build a bucket per calendar month
+                const monthBuckets: Record<string, number> = {};
+                const cur = new Date(firstDate.getFullYear(), firstDate.getMonth(), 1);
+                const end = new Date(lastDate.getFullYear(), lastDate.getMonth() + 1, 1);
+
+                while (cur < end) {
+                    const key = cur.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
+                    monthBuckets[key] = 0;
+                    cur.setMonth(cur.getMonth() + 1);
+                }
+
+                for (const inv of invoices) {
+                    const key = inv.createdAt.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
+                    if (key in monthBuckets) {
+                        monthBuckets[key] += inv.totalAmount || 0;
                     }
                 }
 
-                const totalSpan = endTs - startTs;
-                const bucketSize = totalSpan / numBuckets;
-                const buckets = [];
-
-                for (let i = 0; i < numBuckets; i++) {
-                    const bStart = new Date(startTs + i * bucketSize);
-                    const bEnd = new Date(startTs + (i + 1) * bucketSize);
-
-                    const total = invoices
-                        .filter((inv) => inv.createdAt >= bStart && inv.createdAt < bEnd)
-                        .reduce((sum, inv) => sum + (inv.totalAmount || 0), 0);
-
-                    let label = "";
-                    if (range === "today") {
-                        label = bStart.toLocaleTimeString("en-US", { hour: "numeric", hour12: true });
-                    } else if (range === "all" && totalSpan > 365 * 24 * 60 * 60 * 1000) {
-                        label = bStart.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
-                    } else {
-                        label = bStart.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-                    }
-
-                    buckets.push({
-                        name: label,
-                        value: Math.round(total * 100) / 100,
-                    });
-                }
-
-                return buckets;
+                return Object.entries(monthBuckets).map(([name, value]) => ({
+                    name,
+                    value: Math.round(value * 100) / 100,
+                }));
             })(),
         ]);
 

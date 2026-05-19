@@ -32,6 +32,8 @@ import {
   Check
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
+import { useOfflineContext } from '@/lib/offline-context';
+import { OfflineSuccessModal } from '@/components/OfflineSuccessModal';
 import { toast } from 'sonner';
 import imgCargoShip from "@/app/assets/3f7d36fbe26222b564747f69753922efbd74194d.png";
 import imgContainer from "@/app/assets/5edceaf79f7be705450710aa82c190c67fbcaf62.png";
@@ -1018,7 +1020,9 @@ const OtherFormFields = ({
 // ============================================================================
 
 export default function CargoBooking() {
-  const { apiFetch, user } = useAuth();
+  const { apiFetch, user, token } = useAuth();
+  const { isOnline, queueRequest } = useOfflineContext();
+  const [offlineModal, setOfflineModal] = useState<{ open: boolean; invoiceNo: string; name: string }>({ open: false, invoiceNo: '', name: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingLocations, setIsLoadingLocations] = useState(true);
   const [locations, setLocations] = useState<Location[]>([]);
@@ -1838,6 +1842,20 @@ export default function CargoBooking() {
 
       console.log("Submitting payload:", payload);
 
+      // ── OFFLINE PATH ─────────────────────────────────────
+      if (!isOnline) {
+        const { localInvoiceNo } = await queueRequest({
+          url: '/api/bookings/cargo',
+          method: 'POST',
+          body: payload,
+          displayLabel: `Cargo — ${payload.contactName}`,
+          token: token ?? '',
+        });
+        setOfflineModal({ open: true, invoiceNo: localInvoiceNo, name: payload.contactName });
+        setIsSubmitting(false);
+        return;
+      }
+      // ── ONLINE PATH ──────────────────────────────────────
       const res = await apiFetch('/api/bookings/cargo', {
         method: 'POST',
         headers: {

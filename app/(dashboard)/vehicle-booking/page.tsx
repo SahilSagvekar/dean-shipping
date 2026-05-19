@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/lib/auth-context";
+import { useOfflineContext } from '@/lib/offline-context';
+import { OfflineSuccessModal } from '@/components/OfflineSuccessModal';
 import { toast } from "sonner";
 import {
   Camera,
@@ -57,7 +59,9 @@ interface UploadedImage {
 // ──────────────────────────────────────────────────────
 
 function VehicleBookingContent() {
-  const { apiFetch, user } = useAuth();
+  const { apiFetch, user, token } = useAuth();
+  const { isOnline, queueRequest } = useOfflineContext();
+  const [offlineModal, setOfflineModal] = useState<{ open: boolean; invoiceNo: string; name: string }>({ open: false, invoiceNo: '', name: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Data
@@ -265,6 +269,20 @@ function VehicleBookingContent() {
         ].filter(Boolean).join(" | ") || null,
       };
 
+      // ── OFFLINE PATH ─────────────────────────────────────
+      if (!isOnline) {
+        const { localInvoiceNo } = await queueRequest({
+          url: '/api/vehicles',
+          method: 'POST',
+          body: payload,
+          displayLabel: `Vehicle Waitlist — ${payload.registrationNo}`,
+          token: token ?? '',
+        });
+        setOfflineModal({ open: true, invoiceNo: localInvoiceNo, name: payload.ownerName });
+        setIsSubmitting(false);
+        return;
+      }
+      // ── ONLINE PATH ──────────────────────────────────────
       const res = await apiFetch("/api/vehicles", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

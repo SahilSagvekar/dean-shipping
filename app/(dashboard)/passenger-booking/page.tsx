@@ -24,6 +24,8 @@ import {
   Check
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
+import { useOfflineContext } from '@/lib/offline-context';
+import { OfflineSuccessModal } from '@/components/OfflineSuccessModal';
 import { toast } from 'sonner';
 import imgBookingIllustration from "@/app/assets/cfa31b3ce2eb14a48a0ef2738b4164b16c74ab53.png";
 import imgDriversLicense from "@/app/assets/10ad04e365367f2edb1a23ad5021caa2d9bfde6f.png";
@@ -67,7 +69,9 @@ const DEFAULT_LUGGAGE_PRICES: Record<string, number> = {
 const VAT_RATE = 0.12; // 12% VAT
 
 function PassengerBookingContent() {
-  const { apiFetch, user } = useAuth();
+  const { apiFetch, user, token } = useAuth();
+  const { isOnline, queueRequest } = useOfflineContext();
+  const [offlineModal, setOfflineModal] = useState<{ open: boolean; invoiceNo: string; name: string }>({ open: false, invoiceNo: '', name: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingLocations, setIsLoadingLocations] = useState(true);
   const [locations, setLocations] = useState<Location[]>([]);
@@ -436,6 +440,20 @@ function PassengerBookingContent() {
 
       console.log("Submitting payload:", payload);
 
+      // ── OFFLINE PATH ─────────────────────────────────────
+      if (!isOnline) {
+        const { localInvoiceNo } = await queueRequest({
+          url: '/api/bookings/passenger',
+          method: 'POST',
+          body: payload,
+          displayLabel: `Passenger — ${name.trim()}`,
+          token: token ?? '',
+        });
+        setOfflineModal({ open: true, invoiceNo: localInvoiceNo, name: name.trim() });
+        setIsSubmitting(false);
+        return;
+      }
+      // ── ONLINE PATH ──────────────────────────────────────
       const res = await apiFetch('/api/bookings/passenger', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1246,6 +1264,15 @@ function PassengerBookingContent() {
           </div>
         </div>
       </footer> */}
+
+      {/* Offline Success Modal */}
+      <OfflineSuccessModal
+        isOpen={offlineModal.open}
+        onClose={() => setOfflineModal({ open: false, invoiceNo: '', name: '' })}
+        localInvoiceNo={offlineModal.invoiceNo}
+        bookingType="Passenger"
+        customerName={offlineModal.name}
+      />
 
       {/* Luggage Modal */}
       {showLuggageModal && (

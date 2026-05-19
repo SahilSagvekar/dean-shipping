@@ -10,44 +10,34 @@ export default function ScheduleSection() {
     }}>
       <div className="max-w-[900px] mx-auto">
         {/* Section Header */}
-        <div className="text-center mb-10 md:mb-16">
+        {/* <div className="text-center mb-10 md:mb-16">
           <p className="text-[var(--accent-gold)] uppercase tracking-[3px] text-sm mb-4 font-semibold">Plan Your Shipment</p>
           <h2 className="font-['Playfair_Display'] text-3xl md:text-5xl text-[var(--primary-dark)]">Mailboat Schedule to Abaco</h2>
-        </div>
+        </div> */}
 
         {/* Schedule Card */}
-        <div className="bg-white rounded-xl shadow-2xl overflow-hidden border border-gray-100">
-          {/* Nassau Header */}
+        {/* <div className="bg-white rounded-xl shadow-2xl overflow-hidden border border-gray-100">
           <div className="bg-[var(--primary-dark)] py-6 px-8 text-center">
             <h3 className="font-['Playfair_Display'] text-2xl text-[var(--text-light)]">NASSAU</h3>
           </div>
 
           <div className="p-6 md:p-10">
-            {/* Nassau Schedule */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 mb-8 pb-8 border-b border-gray-100">
               <ScheduleItem day="Monday" time="8am – 3pm" detail="DRY FREIGHT DROP-OFF ONLY" />
               <ScheduleItem day="Tuesday" time="8am – 3pm" detail="ALL FREIGHT DROP-OFF" />
             </div>
-
-            {/* Abaco Marsh Harbour */}
             <ScheduleHeader title="ABACO | Marsh Harbour" />
             <div className="mb-8 pb-8 border-b border-gray-100">
               <ScheduleItem day="Wednesday" time="10am – 4pm" detail="ALL FREIGHT FROM NASSAU" />
             </div>
-
-            {/* Baker's Bay */}
             <ScheduleHeader title="ABACO | Baker's Bay" />
             <div className="mb-8 pb-8 border-b border-gray-100">
               <ScheduleItem day="Thursday" time="6am – 7am" detail="FREIGHT DROP-OFF & PICK-UP" />
             </div>
-
-            {/* Green Turtle Cay */}
             <ScheduleHeader title="ABACO | Green Turtle Cay" />
             <div className="mb-8 pb-8 border-b border-gray-100">
               <ScheduleItem day="Thursday" time="9:30am – 11am" detail="FREIGHT DROP-OFF & PICK-UP" />
             </div>
-
-            {/* Marsh Harbour Return */}
             <ScheduleHeader title="ABACO | Marsh Harbour" />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 mb-8 pb-8 border-b border-gray-100">
               <div>
@@ -59,8 +49,6 @@ export default function ScheduleSection() {
                 <p className="text-gray-600">DROP-OFF <span className="text-[var(--accent-gold)] font-bold">9:00AM – 2:00PM</span></p>
               </div>
             </div>
-
-            {/* Nassau Return */}
             <div className="bg-[var(--primary-dark)] py-4 px-6 rounded-lg mb-6">
               <h4 className="font-['Playfair_Display'] text-white text-lg">NASSAU</h4>
             </div>
@@ -69,7 +57,7 @@ export default function ScheduleSection() {
               <p className="text-gray-600">FREIGHT PICK-UP <span className="text-[var(--accent-gold)] font-bold">8AM – 3PM</span></p>
             </div>
           </div>
-        </div>
+        </div> */}
       </div>
     </section>
   );

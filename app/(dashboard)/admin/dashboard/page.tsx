@@ -353,6 +353,8 @@ export default function App() {
   const upcomingVoyages = data?.upcomingVoyages || [];
   const recentIncidents = data?.recentIncidents || [];
   const revenueChartData = data?.revenueChartData || [];
+  // DEBUG — remove after confirming chart works
+  if (revenueChartData.length > 0) console.log('[Chart] data:', revenueChartData);
 
   const rangeLabel = range === 'all' ? 'All Time' : range === 'today' ? 'Today' : `(${range.toUpperCase()})`;
 
@@ -481,34 +483,50 @@ export default function App() {
           <div className="border border-[#296341] p-6 bg-white shadow-sm">
             <h2 className="text-[20px] font-black italic mb-6 uppercase tracking-widest text-[#296341]">REVENUE Chart</h2>
             <div className="h-[300px] w-full relative">
-              {!isMounted || revenueChartData.length === 0 ? (
+              {loading ? (
                 <div className="flex items-center justify-center h-full text-gray-400 font-bold italic">
-                  {revenueChartData.length === 0 ? "No revenue data for this period" : "Loading chart..."}
+                  Loading chart...
+                </div>
+              ) : revenueChartData.length === 0 ? (
+                <div className="flex items-center justify-center h-full text-gray-400 font-bold italic">
+                  No revenue data for this period
                 </div>
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={revenueChartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e0e0e0" />
+                  <LineChart data={revenueChartData} margin={{ top: 10, right: 20, left: 10, bottom: 10 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e8ede9" vertical={false} />
                     <XAxis
                       dataKey="name"
-                      tick={{ fontSize: 10, fontWeight: 'bold' }}
+                      tick={{ fontSize: 11, fontWeight: 700, fill: '#4a4a4a' }}
+                      axisLine={{ stroke: '#296341', strokeWidth: 1.5 }}
+                      tickLine={false}
                       interval={0}
                     />
                     <YAxis
-                      tick={{ fontSize: 10, fontWeight: 'bold' }}
-                      tickFormatter={(value) => `$${value.toLocaleString()}`}
+                      tick={{ fontSize: 11, fontWeight: 700, fill: '#4a4a4a' }}
+                      tickFormatter={(value) => `$${Number(value).toLocaleString()}`}
+                      axisLine={false}
+                      tickLine={false}
+                      width={75}
+                      domain={[0, 'auto']}
                     />
                     <Tooltip
-                      contentStyle={{ border: '2px solid #296341', fontWeight: 'bold' }}
+                      contentStyle={{
+                        border: '2px solid #296341',
+                        borderRadius: '8px',
+                        fontWeight: 'bold',
+                        boxShadow: '0 4px 12px rgba(41,99,65,0.15)',
+                      }}
                       formatter={(value: any) => [`$${Number(value).toLocaleString()}`, 'Revenue']}
+                      cursor={{ stroke: '#296341', strokeWidth: 1, strokeDasharray: '4 4' }}
                     />
                     <Line
                       type="monotone"
                       dataKey="value"
                       stroke="#296341"
-                      strokeWidth={4}
-                      dot={{ fill: '#296341', r: 6, stroke: '#fff', strokeWidth: 2 }}
-                      activeDot={{ r: 8, strokeWidth: 0 }}
+                      strokeWidth={2.5}
+                      dot={{ fill: '#1a1a1a', r: 5, stroke: '#1a1a1a', strokeWidth: 0 }}
+                      activeDot={{ r: 7, fill: '#296341', strokeWidth: 0 }}
                     />
                   </LineChart>
                 </ResponsiveContainer>
