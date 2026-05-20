@@ -33,7 +33,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { useOfflineContext } from '@/lib/offline-context';
-import { cacheGet, type CacheEntry, type CachedLocation, type CachedVoyage, type CachedPrice } from '@/lib/offline-db';
+import { cacheGet, type CachedLocation, type CachedVoyage, type CachedPrice } from '@/lib/offline-db';
 import { OfflineSuccessModal } from '@/components/OfflineSuccessModal';
 import { toast } from 'sonner';
 import imgCargoShip from "@/app/assets/3f7d36fbe26222b564747f69753922efbd74194d.png";
@@ -1211,7 +1211,7 @@ export default function CargoBooking() {
       } catch (err) {
         // Network failed — try cache
         try {
-          const cached = await cacheGet<CacheEntry<CachedPrice[]>>('prices');
+          const cached = await cacheGet<{ data: CachedPrice[]; cachedAt: number }>('prices');
           if (cached?.data?.length) {
             const category = getPriceCategory(service, boxSubType);
             const prices = cached.data.filter((p: CachedPrice) =>
@@ -1252,7 +1252,7 @@ export default function CargoBooking() {
       } catch (err) { /* Network failed — try cache */ }
       // ── OFFLINE FALLBACK ─────────────────────────────────
       try {
-        const cached = await cacheGet<CacheEntry<CachedLocation[]>>('locations');
+        const cached = await cacheGet<{ data: CachedLocation[]; cachedAt: number }>('locations');
         if (cached?.data?.length) {
           setLocations(cached.data);
           setFromLocation(cached.data[0].code);
@@ -1280,7 +1280,7 @@ export default function CargoBooking() {
       } catch (err) { /* Network failed — try cache */ }
       // ── OFFLINE FALLBACK ─────────────────────────────────
       try {
-        const cached = await cacheGet<CacheEntry<CachedVoyage[]>>('voyages');
+        const cached = await cacheGet<{ data: CachedVoyage[]; cachedAt: number }>('voyages');
         if (cached?.data?.length) {
           setUpcomingVoyages(cached.data);
         } else {

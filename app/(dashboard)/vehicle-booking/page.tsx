@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { useOfflineContext } from '@/lib/offline-context';
-import { cacheGet, type CacheEntry, type CachedLocation, type CachedVoyage } from '@/lib/offline-db';
+import { cacheGet, type CachedLocation, type CachedVoyage } from '@/lib/offline-db';
 import { OfflineSuccessModal } from '@/components/OfflineSuccessModal';
 import { toast } from "sonner";
 import {
@@ -134,7 +134,7 @@ function VehicleBookingContent() {
       } catch (err) { /* Network failed — try cache */ }
       // ── OFFLINE FALLBACK ─────────────────────────────
       try {
-        const cached = await cacheGet<CacheEntry<CachedLocation[]>>('locations');
+        const cached = await cacheGet<{ data: CachedLocation[]; cachedAt: number }>('locations');
         if (cached?.data?.length) {
           setLocations(cached.data);
           setFromLocation(cached.data[0].code);
@@ -160,7 +160,7 @@ function VehicleBookingContent() {
       } catch (err) { /* Network failed — try cache */ }
       // ── OFFLINE FALLBACK ─────────────────────────────
       try {
-        const cached = await cacheGet<CacheEntry<CachedVoyage[]>>('voyages');
+        const cached = await cacheGet<{ data: CachedVoyage[]; cachedAt: number }>('voyages');
         if (cached?.data?.length) {
           setUpcomingVoyages(cached.data);
         }

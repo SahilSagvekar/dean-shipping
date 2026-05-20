@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { useOfflineContext } from '@/lib/offline-context';
-import { cacheGet, type CacheEntry, type CachedLocation, type CachedVoyage, type CachedPrice } from '@/lib/offline-db';
+import { cacheGet, type CachedLocation, type CachedVoyage, type CachedPrice } from '@/lib/offline-db';
 import { OfflineSuccessModal } from '@/components/OfflineSuccessModal';
 import { toast } from 'sonner';
 import imgBookingIllustration from "@/app/assets/cfa31b3ce2eb14a48a0ef2738b4164b16c74ab53.png";
@@ -150,7 +150,7 @@ function PassengerBookingContent() {
       }
       // ── OFFLINE FALLBACK ─────────────────────────────────
       try {
-        const cached = await cacheGet<CacheEntry<CachedLocation[]>>('locations');
+        const cached = await cacheGet<{ data: CachedLocation[]; cachedAt: number }>('locations');
         if (cached?.data?.length) {
           setLocations(cached.data);
           setFromLocation(cached.data[0].code);
@@ -239,7 +239,7 @@ function PassengerBookingContent() {
       } catch (err) {
         // Network failed — try cache
         try {
-          const cached = await cacheGet<CacheEntry<CachedPrice[]>>('prices');
+          const cached = await cacheGet<{ data: CachedPrice[]; cachedAt: number }>('prices');
           if (cached?.data?.length) {
             const prices = cached.data.filter((p: CachedPrice) =>
               p.category === 'PASSENGER' &&
@@ -294,7 +294,7 @@ function PassengerBookingContent() {
       }
       // ── OFFLINE FALLBACK ─────────────────────────────────
       try {
-        const cached = await cacheGet<CacheEntry<CachedVoyage[]>>('voyages');
+        const cached = await cacheGet<{ data: CachedVoyage[]; cachedAt: number }>('voyages');
         if (cached?.data?.length) {
           setUpcomingVoyages(cached.data);
         } else {
