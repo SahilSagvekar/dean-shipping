@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { useOfflineContext } from '@/lib/offline-context';
+import { cacheGet, type CacheEntry, type CachedLocation, type CachedVoyage } from '@/lib/offline-db';
 import { OfflineSuccessModal } from '@/components/OfflineSuccessModal';
 import { toast } from "sonner";
 import {
@@ -114,7 +115,7 @@ function VehicleBookingContent() {
     }
   }, [user]);
 
-  // ── Fetch locations ──────────────────────────────────
+  // ── Fetch locations (with offline fallback) ─────────
   useEffect(() => {
     async function fetchLocations() {
       setIsLoadingLocations(true);
@@ -125,21 +126,27 @@ function VehicleBookingContent() {
           setLocations(data.locations || []);
           if (data.locations && data.locations.length > 0) {
             setFromLocation(data.locations[0].code);
-            if (data.locations.length > 1) {
-              setToLocation(data.locations[1].code);
-            }
+            if (data.locations.length > 1) setToLocation(data.locations[1].code);
           }
+          setIsLoadingLocations(false);
+          return;
         }
-      } catch (err) {
-        console.error("Failed to fetch locations:", err);
-      } finally {
-        setIsLoadingLocations(false);
-      }
+      } catch (err) { /* Network failed — try cache */ }
+      // ── OFFLINE FALLBACK ─────────────────────────────
+      try {
+        const cached = await cacheGet<CacheEntry<CachedLocation[]>>('locations');
+        if (cached?.data?.length) {
+          setLocations(cached.data);
+          setFromLocation(cached.data[0].code);
+          if (cached.data.length > 1) setToLocation(cached.data[1].code);
+        }
+      } catch { /* ignore */ }
+      finally { setIsLoadingLocations(false); }
     }
     fetchLocations();
   }, [apiFetch]);
 
-  // ── Fetch upcoming voyages ───────────────────────────
+  // ── Fetch upcoming voyages (with offline fallback) ──
   useEffect(() => {
     async function fetchVoyages() {
       setIsLoadingVoyages(true);
@@ -148,12 +155,17 @@ function VehicleBookingContent() {
         if (res.ok) {
           const data = await res.json();
           setUpcomingVoyages(data.voyages || []);
+          return;
         }
-      } catch (err) {
-        console.error("Failed to fetch voyages:", err);
-      } finally {
-        setIsLoadingVoyages(false);
-      }
+      } catch (err) { /* Network failed — try cache */ }
+      // ── OFFLINE FALLBACK ─────────────────────────────
+      try {
+        const cached = await cacheGet<CacheEntry<CachedVoyage[]>>('voyages');
+        if (cached?.data?.length) {
+          setUpcomingVoyages(cached.data);
+        }
+      } catch { /* ignore */ }
+      finally { setIsLoadingVoyages(false); }
     }
     fetchVoyages();
   }, [apiFetch]);

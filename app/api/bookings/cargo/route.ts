@@ -5,6 +5,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { getGlobalVatRate } from "@/lib/get-vat";
 import { requireAuth, createAuditLog, getClientIp } from "@/lib/auth";
 
 import { getNextInvoiceNumber } from "@/lib/invoice";
@@ -250,7 +251,8 @@ export async function POST(request: NextRequest) {
         // Add additional services to subtotal
         const servicesTotal = parseFloat(additionalServicePrice) || 0;
         const subtotal = itemsTotal + servicesTotal;
-        const vatAmount = subtotal * 0.12;
+        const vatRate = await getGlobalVatRate();
+        const vatAmount = subtotal * vatRate;
         const grandTotal = subtotal + vatAmount;
 
         // =========================================

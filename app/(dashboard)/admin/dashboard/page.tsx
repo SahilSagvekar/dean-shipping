@@ -3,8 +3,127 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Menu, Search, ChevronDown, Package, DollarSign, Clock, CheckCircle, FileText, Box, Printer, Ship, MapPin, Calendar, Users, ArrowRight, AlertTriangle, ShieldAlert, Download, FileSpreadsheet, User } from 'lucide-react';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { useAuth } from '@/lib/auth-context';
+
+type RevenuePoint = {
+  name: string;
+  value: number;
+};
+
+function formatCurrency(value: number) {
+  return `$${Number(value || 0).toLocaleString()}`;
+}
+
+function RevenueChart({ data }: { data: RevenuePoint[] }) {
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const width = 720;
+  const height = 300;
+  const padding = { top: 18, right: 24, bottom: 48, left: 76 };
+  const plotWidth = width - padding.left - padding.right;
+  const plotHeight = height - padding.top - padding.bottom;
+  const maxValue = Math.max(...data.map((point) => Number(point.value) || 0), 0);
+  const yMax = maxValue > 0 ? maxValue : 1;
+  const xStep = data.length > 1 ? plotWidth / (data.length - 1) : plotWidth;
+  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((ratio) => yMax * ratio);
+
+  const points = data.map((point, index) => {
+    const x = data.length > 1 ? padding.left + index * xStep : padding.left + plotWidth / 2;
+    const y = padding.top + plotHeight - ((Number(point.value) || 0) / yMax) * plotHeight;
+    return { ...point, x, y, value: Number(point.value) || 0 };
+  });
+
+  const path = points
+    .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`)
+    .join(' ');
+  const activePoint = activeIndex === null ? null : points[activeIndex];
+
+  return (
+    <div className="relative h-full w-full">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label="Revenue chart"
+        className="h-full w-full overflow-visible"
+        preserveAspectRatio="none"
+        onMouseLeave={() => setActiveIndex(null)}
+      >
+        {yTicks.map((tick, index) => {
+          const y = padding.top + plotHeight - (tick / yMax) * plotHeight;
+          return (
+            <g key={`${tick}-${index}`}>
+              <line x1={padding.left} y1={y} x2={width - padding.right} y2={y} stroke="#e8ede9" strokeDasharray="4 4" />
+              <text x={padding.left - 12} y={y + 4} textAnchor="end" className="fill-[#4a4a4a] text-[11px] font-bold">
+                {formatCurrency(tick)}
+              </text>
+            </g>
+          );
+        })}
+
+        <line x1={padding.left} y1={padding.top} x2={padding.left} y2={padding.top + plotHeight} stroke="#296341" strokeWidth="1.5" />
+        <line x1={padding.left} y1={padding.top + plotHeight} x2={width - padding.right} y2={padding.top + plotHeight} stroke="#296341" strokeWidth="1.5" />
+
+        {path && <path d={path} fill="none" stroke="#296341" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />}
+
+        {points.map((point, index) => (
+          <g key={`${point.name}-${index}`}>
+            <line
+              x1={point.x}
+              y1={padding.top}
+              x2={point.x}
+              y2={padding.top + plotHeight}
+              stroke="transparent"
+              strokeWidth={Math.max(24, xStep)}
+              onMouseEnter={() => setActiveIndex(index)}
+              onFocus={() => setActiveIndex(index)}
+              tabIndex={0}
+              className="cursor-pointer"
+            />
+            <circle
+              cx={point.x}
+              cy={point.y}
+              r={activeIndex === index ? 7 : 5}
+              fill={activeIndex === index ? '#296341' : '#1a1a1a'}
+            />
+            <text
+              x={point.x}
+              y={height - 18}
+              textAnchor="middle"
+              className="fill-[#4a4a4a] text-[11px] font-bold"
+            >
+              {point.name}
+            </text>
+          </g>
+        ))}
+
+        {activePoint && (
+          <line
+            x1={activePoint.x}
+            y1={padding.top}
+            x2={activePoint.x}
+            y2={padding.top + plotHeight}
+            stroke="#296341"
+            strokeWidth="1"
+            strokeDasharray="4 4"
+          />
+        )}
+      </svg>
+
+      {activePoint && (
+        <div
+          className="pointer-events-none absolute z-10 border-2 border-[#296341] bg-white px-3 py-2 text-xs font-bold shadow-lg"
+          style={{
+            left: `${(activePoint.x / width) * 100}%`,
+            top: `${Math.max(8, (activePoint.y / height) * 100 - 18)}%`,
+            transform: 'translate(-50%, -100%)',
+          }}
+        >
+          <div className="text-[#296341]">{activePoint.name}</div>
+          <div className="text-gray-900">{formatCurrency(activePoint.value)}</div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function StatCard({ icon: Icon, title, value, subtitle, positive = true }: any) {
   return (
@@ -353,8 +472,6 @@ export default function App() {
   const upcomingVoyages = data?.upcomingVoyages || [];
   const recentIncidents = data?.recentIncidents || [];
   const revenueChartData = data?.revenueChartData || [];
-  // DEBUG — remove after confirming chart works
-  if (revenueChartData.length > 0) console.log('[Chart] data:', revenueChartData);
 
   const rangeLabel = range === 'all' ? 'All Time' : range === 'today' ? 'Today' : `(${range.toUpperCase()})`;
 
@@ -492,44 +609,7 @@ export default function App() {
                   No revenue data for this period
                 </div>
               ) : (
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={revenueChartData} margin={{ top: 10, right: 20, left: 10, bottom: 10 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e8ede9" vertical={false} />
-                    <XAxis
-                      dataKey="name"
-                      tick={{ fontSize: 11, fontWeight: 700, fill: '#4a4a4a' }}
-                      axisLine={{ stroke: '#296341', strokeWidth: 1.5 }}
-                      tickLine={false}
-                      interval={0}
-                    />
-                    <YAxis
-                      tick={{ fontSize: 11, fontWeight: 700, fill: '#4a4a4a' }}
-                      tickFormatter={(value) => `$${Number(value).toLocaleString()}`}
-                      axisLine={false}
-                      tickLine={false}
-                      width={75}
-                      domain={[0, 'auto']}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        border: '2px solid #296341',
-                        borderRadius: '8px',
-                        fontWeight: 'bold',
-                        boxShadow: '0 4px 12px rgba(41,99,65,0.15)',
-                      }}
-                      formatter={(value: any) => [`$${Number(value).toLocaleString()}`, 'Revenue']}
-                      cursor={{ stroke: '#296341', strokeWidth: 1, strokeDasharray: '4 4' }}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey="value"
-                      stroke="#296341"
-                      strokeWidth={2.5}
-                      dot={{ fill: '#1a1a1a', r: 5, stroke: '#1a1a1a', strokeWidth: 0 }}
-                      activeDot={{ r: 7, fill: '#296341', strokeWidth: 0 }}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
+                <RevenueChart data={revenueChartData} />
               )}
             </div>
           </div>

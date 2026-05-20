@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { useOfflineContext } from '@/lib/offline-context';
+import { cacheGet, type CacheEntry, type CachedLocation, type CachedVoyage, type CachedPrice } from '@/lib/offline-db';
 import { OfflineSuccessModal } from '@/components/OfflineSuccessModal';
 import { toast } from 'sonner';
 import imgCargoShip from "@/app/assets/3f7d36fbe26222b564747f69753922efbd74194d.png";
@@ -1022,6 +1023,7 @@ const OtherFormFields = ({
 export default function CargoBooking() {
   const { apiFetch, user, token } = useAuth();
   const { isOnline, queueRequest } = useOfflineContext();
+  const [vatRate, setVatRate] = useState(0.12); // fetched from global setting
   const [offlineModal, setOfflineModal] = useState<{ open: boolean; invoiceNo: string; name: string }>({ open: false, invoiceNo: '', name: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingLocations, setIsLoadingLocations] = useState(true);
@@ -1142,6 +1144,14 @@ export default function CargoBooking() {
     return service;
   };
 
+  // Fetch global VAT rate
+  useEffect(() => {
+    apiFetch('/api/vat')
+      .then((r: Response) => r.json())
+      .then((d: any) => { if (typeof d.vat === 'number') setVatRate(d.vat / 100); })
+      .catch(() => {}); // stays at default 0.12
+  }, [apiFetch]);
+
   // Set user details when user loads
   useEffect(() => {
     if (user) {
@@ -1199,7 +1209,20 @@ export default function CargoBooking() {
           }
         }
       } catch (err) {
-        console.error("Failed to fetch prices:", err);
+        // Network failed — try cache
+        try {
+          const cached = await cacheGet<CacheEntry<CachedPrice[]>>('prices');
+          if (cached?.data?.length) {
+            const category = getPriceCategory(service, boxSubType);
+            const prices = cached.data.filter((p: CachedPrice) =>
+              p.category === category &&
+              ((p.from.code === fromLocation && p.to.code === toLocation) ||
+               (p.from.code === toLocation && p.to.code === fromLocation))
+            );
+            setAvailablePrices(prices);
+            if (prices.length > 0) setPrice(String(prices[0].value));
+          }
+        } catch { /* ignore */ }
       } finally {
         setIsLoadingPrices(false);
       }
@@ -1210,7 +1233,7 @@ export default function CargoBooking() {
     return () => clearTimeout(timer);
   }, [service, boxSubType, fromLocation, toLocation, cargoSize, containerSize, palletHeight, envelopeType, bundleLength]);
 
-  // Fetch Locations
+  // Fetch Locations (with offline fallback)
   useEffect(() => {
     async function fetchLocations() {
       setIsLoadingLocations(true);
@@ -1221,24 +1244,29 @@ export default function CargoBooking() {
           setLocations(data.locations || []);
           if (data.locations && data.locations.length > 0) {
             setFromLocation(data.locations[0].code);
-            if (data.locations.length > 1) {
-              setToLocation(data.locations[1].code);
-            }
+            if (data.locations.length > 1) setToLocation(data.locations[1].code);
           }
-        } else {
-          toast.error("Failed to load locations");
+          setIsLoadingLocations(false);
+          return;
         }
-      } catch (err) {
-        console.error("Failed to fetch locations:", err);
-        toast.error("Failed to load locations");
-      } finally {
-        setIsLoadingLocations(false);
-      }
+      } catch (err) { /* Network failed — try cache */ }
+      // ── OFFLINE FALLBACK ─────────────────────────────────
+      try {
+        const cached = await cacheGet<CacheEntry<CachedLocation[]>>('locations');
+        if (cached?.data?.length) {
+          setLocations(cached.data);
+          setFromLocation(cached.data[0].code);
+          if (cached.data.length > 1) setToLocation(cached.data[1].code);
+        } else {
+          toast.error('No cached locations available offline');
+        }
+      } catch { toast.error('Failed to load locations'); }
+      finally { setIsLoadingLocations(false); }
     }
     fetchLocations();
   }, [apiFetch]);
 
-  // Fetch Upcoming Voyages
+  // Fetch Upcoming Voyages (with offline fallback)
   useEffect(() => {
     async function fetchVoyages() {
       setIsLoadingVoyages(true);
@@ -1247,12 +1275,19 @@ export default function CargoBooking() {
         if (res.ok) {
           const data = await res.json();
           setUpcomingVoyages(data.voyages || []);
+          return;
         }
-      } catch (err) {
-        console.error("Failed to fetch voyages:", err);
-      } finally {
-        setIsLoadingVoyages(false);
-      }
+      } catch (err) { /* Network failed — try cache */ }
+      // ── OFFLINE FALLBACK ─────────────────────────────────
+      try {
+        const cached = await cacheGet<CacheEntry<CachedVoyage[]>>('voyages');
+        if (cached?.data?.length) {
+          setUpcomingVoyages(cached.data);
+        } else {
+          toast.error('No cached voyages available offline');
+        }
+      } catch { /* ignore */ }
+      finally { setIsLoadingVoyages(false); }
     }
     fetchVoyages();
   }, [apiFetch]);
@@ -1366,7 +1401,7 @@ export default function CargoBooking() {
     const itemsTotal = items.reduce((sum, item) => sum + item.total, 0);
     const servicesTotal = parseFloat(additionalServicePrice) || 0;
     const subtotal = itemsTotal + servicesTotal;
-    const vatAmount = subtotal * 0.12;
+    const vatAmount = subtotal * vatRate;
     const grandTotal = subtotal + vatAmount;
     return { subtotal, vatAmount, grandTotal, itemsTotal, servicesTotal };
   };
@@ -2673,7 +2708,7 @@ export default function CargoBooking() {
                 <span className="w-1 h-1 bg-gray-400/30 rounded-full" />
                 <span className="flex items-center gap-1.5 text-blue-700">
                   <div className="w-1.5 h-1.5 rounded-full bg-blue-500" /> 
-                  VAT (12%): ${(createdBooking?._savedTotals?.vatAmount ?? vatAmount).toFixed(2)}
+                  VAT (${(vatRate * 100).toFixed(0)}%): ${(createdBooking?._savedTotals?.vatAmount ?? vatAmount).toFixed(2)}
                 </span>
               </div>
             </div>
@@ -2701,7 +2736,7 @@ export default function CargoBooking() {
                   <p className="text-2xl font-black text-[#132540]">${(createdBooking?._savedTotals?.grandTotal ?? grandTotal).toFixed(2)}</p>
                 </div>
                 <p className="text-[10px] text-[#296341] font-black bg-[#296341]/10 px-3 py-1 rounded-full uppercase">
-                  12% VAT Included
+                  ${(vatRate * 100).toFixed(0)}% VAT Included
                 </p>
               </div>
 
@@ -2937,7 +2972,7 @@ export default function CargoBooking() {
                     <span>${subtotal.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between text-sm text-blue-600 font-medium">
-                    <span>VAT (12%)</span>
+                    <span>VAT ({(vatRate * 100).toFixed(0)}%)</span>
                     <span>${vatAmount.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between pt-2">

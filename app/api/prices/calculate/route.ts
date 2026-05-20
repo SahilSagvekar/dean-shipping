@@ -5,6 +5,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { getGlobalVat } from "@/lib/get-vat";
 import { requireAuth } from "@/lib/auth";
 
 interface CalculateItem {
@@ -28,7 +29,8 @@ export async function POST(request: NextRequest) {
 
     try {
         const body: CalculateRequest = await request.json();
-        const { fromCode, toCode, items, includeVat = true, vatPercent = 12 } = body;
+        const globalVat = await getGlobalVat();
+        const { fromCode, toCode, items, includeVat = true, vatPercent = globalVat } = body;
 
         if (!fromCode || !toCode || !items || items.length === 0) {
             return NextResponse.json(

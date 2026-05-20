@@ -39,6 +39,7 @@ enum PriceCategory {
   VEHICLE
   BUNDLE
   PASSENGER
+  CUSTOM
 }
 
 enum ContainerType {
@@ -263,13 +264,17 @@ model Price {
   toId   String
   to     Location @relation("PriceTo", fields: [toId], references: [id])
 
+  // Optional link to a custom category (only set when category = CUSTOM)
+  customCategoryId String?
+  customCategory   CustomPriceCategory? @relation("CustomCategoryPrices", fields: [customCategoryId], references: [id])
+
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([category])
   @@index([fromId, toId])
-  @@unique([category, size, type, fromId, toId])
+  @@index([customCategoryId])
 }
 
 // ============================================
@@ -962,4 +967,19 @@ model SystemSetting {
   description String?
   
   updatedAt DateTime @updatedAt
+}
+
+// ============================================
+// CUSTOM PRICE CATEGORIES
+// ============================================
+model CustomPriceCategory {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  icon      String?
+  isActive  Boolean  @default(true)
+  prices    Price[]  @relation("CustomCategoryPrices")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive])
 }

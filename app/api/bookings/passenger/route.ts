@@ -5,6 +5,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { getGlobalVatRate } from "@/lib/get-vat";
 import { requireAuth, createAuditLog, getClientIp } from "@/lib/auth";
 
 import { getNextInvoiceNumber } from "@/lib/invoice";
@@ -122,7 +123,8 @@ export async function POST(request: NextRequest) {
         }
 
         const amount = parseFloat(totalAmount) || 0;
-        const vatAmount = amount * 0.12;
+        const vatRate = await getGlobalVatRate();
+        const vatAmount = amount * vatRate;
         const grandTotal = amount + vatAmount;
 
         // Create booking with transaction

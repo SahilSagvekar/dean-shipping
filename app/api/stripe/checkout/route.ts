@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import prisma from "@/lib/prisma";
+import { getGlobalVat } from "@/lib/get-vat";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 
@@ -17,6 +18,9 @@ const getStripe = () => new Stripe(process.env.STRIPE_SECRET_KEY || "sk_test_dum
 });
 
 export async function POST(request: NextRequest) {
+    const globalVat = await getGlobalVat();
+    const vatLabel = `VAT (${globalVat}%)`;
+
     try {
         const body = await request.json();
         const { invoiceNo } = body;
@@ -91,7 +95,7 @@ export async function POST(request: NextRequest) {
                     price_data: {
                         currency: "usd",
                         product_data: {
-                            name: "VAT (12%)",
+                            name: vatLabel,
                         },
                         unit_amount: Math.round(invoice.vatAmount * 100),
                     },
@@ -117,7 +121,7 @@ export async function POST(request: NextRequest) {
                 lineItems.push({
                     price_data: {
                         currency: "usd",
-                        product_data: { name: "VAT (12%)" },
+                        product_data: { name: vatLabel },
                         unit_amount: Math.round(invoice.vatAmount * 100),
                     },
                     quantity: 1,
