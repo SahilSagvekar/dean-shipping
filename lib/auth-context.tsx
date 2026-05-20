@@ -12,9 +12,11 @@ import {
     useState,
     useEffect,
     useCallback,
+    useRef,
     type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
+import { queuePendingCount } from "@/lib/offline-db";
 
 // ============================================
 // TYPES
@@ -65,6 +67,63 @@ export function useAuth() {
 }
 
 // ============================================
+// LOGOUT WARNING MODAL
+// ============================================
+
+function LogoutWarningModal({
+    pendingCount,
+    onConfirm,
+    onCancel,
+}: {
+    pendingCount: number;
+    onConfirm: () => void;
+    onCancel: () => void;
+}) {
+    return (
+        <div className="fixed inset-0 z-[999] flex items-center justify-center p-4">
+            {/* Backdrop */}
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onCancel} />
+
+            {/* Modal */}
+            <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 z-10">
+                {/* Icon */}
+                <div className="flex justify-center mb-4">
+                    <div className="w-14 h-14 bg-amber-50 rounded-full flex items-center justify-center text-3xl">
+                        ⚠️
+                    </div>
+                </div>
+
+                <h2 className="text-[18px] font-black text-gray-900 text-center mb-2">
+                    Unsynced Bookings
+                </h2>
+
+                <p className="text-gray-500 text-[14px] text-center mb-6 leading-relaxed">
+                    You have <span className="font-black text-amber-600">{pendingCount} booking{pendingCount > 1 ? "s" : ""}</span> waiting to sync.
+                    Logging out now may cause them to be <span className="font-black text-red-600">permanently lost</span>.
+                    <br /><br />
+                    Connect to the internet first and let them sync before logging out.
+                </p>
+
+                <div className="flex flex-col gap-3">
+                    <button
+                        onClick={onCancel}
+                        className="w-full bg-[#296341] text-white py-3 rounded-xl font-bold text-[15px] hover:bg-[#1e4d31] transition-colors"
+                    >
+                        Stay Logged In
+                    </button>
+                    <button
+                        onClick={onConfirm}
+                        className="w-full bg-red-50 text-red-600 border border-red-200 py-3 rounded-xl font-bold text-[15px] hover:bg-red-100 transition-colors"
+                    >
+                        Logout Anyway (lose data)
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ============================================
 // PROVIDER
 // ============================================
 
@@ -73,6 +132,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const [user, setUser] = useState<AuthUser | null>(null);
     const [token, setToken] = useState<string | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [logoutModal, setLogoutModal] = useState<{ show: boolean; pendingCount: number }>({
+        show: false,
+        pendingCount: 0,
+    });
 
     // Hydrate from localStorage on mount
     useEffect(() => {
@@ -101,14 +164,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(newUser);
     }, []);
 
-    // Logout — clear everything & redirect to login
-    const logout = useCallback(() => {
+    // Perform the actual logout
+    const doLogout = useCallback(() => {
         localStorage.removeItem("token");
         localStorage.removeItem("user");
         setToken(null);
         setUser(null);
+        setLogoutModal({ show: false, pendingCount: 0 });
         router.push("/login");
     }, [router]);
+
+    // Logout — check pending queue first, warn if needed
+    const logout = useCallback(async () => {
+        try {
+            const pending = await queuePendingCount();
+            if (pending > 0) {
+                setLogoutModal({ show: true, pendingCount: pending });
+                return;
+            }
+        } catch {
+            // IndexedDB not available — proceed with logout
+        }
+        doLogout();
+    }, [doLogout]);
 
     // Authenticated fetch wrapper
     const apiFetch = useCallback(
@@ -151,6 +229,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             }}
         >
             {children}
+
+            {/* Logout warning modal */}
+            {logoutModal.show && (
+                <LogoutWarningModal
+                    pendingCount={logoutModal.pendingCount}
+                    onConfirm={doLogout}
+                    onCancel={() => setLogoutModal({ show: false, pendingCount: 0 })}
+                />
+            )}
         </AuthContext.Provider>
     );
 }

@@ -33,7 +33,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { useOfflineContext } from '@/lib/offline-context';
-import { cacheGet, type CachedLocation, type CachedVoyage, type CachedPrice } from '@/lib/offline-db';
+import { cacheGet, type CachedLocation, type CachedVoyage, type CachedPrice, type OfflineImage, imageAdd } from '@/lib/offline-db';
+import { fileToBase64 } from '@/lib/image-helpers';
 import { OfflineSuccessModal } from '@/components/OfflineSuccessModal';
 import { toast } from 'sonner';
 import imgCargoShip from "@/app/assets/3f7d36fbe26222b564747f69753922efbd74194d.png";
@@ -2013,14 +2014,29 @@ export default function CargoBooking() {
     imageType: 'CONTAINER' | 'USER_DOCUMENT',
     caption?: string
   ): Promise<string> => {
+    // ── OFFLINE: store as base64 in IndexedDB ─────────────
+    if (!isOnline) {
+      const base64 = await fileToBase64(file);
+      const offlineImg: OfflineImage = {
+        id: `${bookingId}-${imageType}-${Date.now()}`,
+        imageType,
+        bookingType: 'cargo',
+        caption,
+        mimeType: file.type.startsWith('image/') ? 'image/jpeg' : file.type,
+        fileName: file.name,
+        base64,
+      };
+      await imageAdd(offlineImg);
+      return 'offline'; // placeholder URL
+    }
+
+    // ── ONLINE: upload to Supabase via API ────────────────
     const formData = new FormData();
     formData.append('file', file);
     formData.append('bookingId', bookingId);
     formData.append('imageType', imageType);
     formData.append('bookingType', 'cargo');
-    if (caption) {
-      formData.append('caption', caption);
-    }
+    if (caption) formData.append('caption', caption);
 
     const res = await apiFetch('/api/upload', {
       method: 'POST',

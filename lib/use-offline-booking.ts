@@ -11,6 +11,7 @@
 
 import { useCallback } from "react";
 import { useAuth } from "./auth-context";
+import { imageGetAll, imageDelete } from "./offline-db";
 import { useOfflineContext } from "./offline-context";
 import { toast } from "sonner";
 

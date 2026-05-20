@@ -25,7 +25,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import { useOfflineContext } from '@/lib/offline-context';
-import { cacheGet, type CachedLocation, type CachedVoyage, type CachedPrice } from '@/lib/offline-db';
+import { cacheGet, type CachedLocation, type CachedVoyage, type CachedPrice, type OfflineImage, imageAdd } from '@/lib/offline-db';
+import { fileToBase64 } from '@/lib/image-helpers';
 import { OfflineSuccessModal } from '@/components/OfflineSuccessModal';
 import { toast } from 'sonner';
 import imgBookingIllustration from "@/app/assets/cfa31b3ce2eb14a48a0ef2738b4164b16c74ab53.png";
@@ -366,6 +367,22 @@ function PassengerBookingContent() {
     bookingId: string,
     imageType: string
   ): Promise<string> => {
+    // ── OFFLINE: store as base64 in IndexedDB ─────────────
+    if (!isOnline) {
+      const base64 = await fileToBase64(file);
+      const offlineImg: OfflineImage = {
+        id: `${bookingId}-${imageType}-${Date.now()}`,
+        imageType,
+        bookingType: 'passenger',
+        mimeType: file.type.startsWith('image/') ? 'image/jpeg' : file.type,
+        fileName: file.name,
+        base64,
+      };
+      await imageAdd(offlineImg);
+      return 'offline';
+    }
+
+    // ── ONLINE: upload to Supabase via API ────────────────
     const formData = new FormData();
     formData.append('file', file);
     formData.append('bookingId', bookingId);

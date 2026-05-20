@@ -49,6 +49,7 @@ export interface UseOfflineReturn {
     body: object;
     displayLabel: string;
     token: string;
+    pendingImages?: import('./offline-db').OfflineImage[];
   }) => Promise<{ localInvoiceNo: string; localId: string }>;
 
   // Manually refresh the reference data cache
@@ -194,6 +195,7 @@ export function useOffline(
     body: object;
     displayLabel: string;
     token: string;
+    pendingImages?: import('./offline-db').OfflineImage[];
   }): Promise<{ localInvoiceNo: string; localId: string }> => {
     const localId = generateLocalId();
     const localInvoiceNo = generateTempInvoiceNo();
@@ -211,6 +213,7 @@ export function useOffline(
       body: JSON.stringify(opts.body),
       displayLabel: opts.displayLabel,
       localInvoiceNo,
+      pendingImages: opts.pendingImages ?? [],
     };
 
     await queueAdd(item);
