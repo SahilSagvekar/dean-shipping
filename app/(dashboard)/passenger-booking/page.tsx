@@ -296,7 +296,7 @@ function PassengerBookingContent() {
       try {
         const cached = await cacheGet<{ data: CachedVoyage[]; cachedAt: number }>('voyages');
         if (cached?.data?.length) {
-          setUpcomingVoyages(cached.data);
+          setUpcomingVoyages(cached.data as any);
         } else {
           toast.error('No cached voyages available offline');
         }

@@ -162,7 +162,7 @@ function VehicleBookingContent() {
       try {
         const cached = await cacheGet<{ data: CachedVoyage[]; cachedAt: number }>('voyages');
         if (cached?.data?.length) {
-          setUpcomingVoyages(cached.data);
+          setUpcomingVoyages(cached.data as any);
         }
       } catch { /* ignore */ }
       finally { setIsLoadingVoyages(false); }
