@@ -1,14 +1,5 @@
 "use client";
 
-// ============================================================
-// useOfflineBooking
-// ============================================================
-// Drop-in hook for passenger, cargo, and vehicle booking forms.
-// When online  → calls the real API as normal
-// When offline → queues the request in IndexedDB, returns
-//                a temporary invoice number to show the agent
-// ============================================================
-
 import { useCallback } from "react";
 import { useAuth } from "./auth-context";
 import { imageGetAll, imageDelete } from "./offline-db";
@@ -18,7 +9,7 @@ import { toast } from "sonner";
 interface SubmitOptions {
   url: string;
   body: object;
-  displayLabel: string;  // shown in the sync queue UI e.g. "Passenger — John Smith"
+  displayLabel: string;
   onSuccess?: (data: any) => void;
   onOfflineQueued?: (localInvoiceNo: string) => void;
 }
@@ -29,7 +20,6 @@ export function useOfflineBooking() {
 
   const submit = useCallback(async (opts: SubmitOptions): Promise<void> => {
     if (isOnline) {
-      // ── Normal online path ─────────────────────────────────
       const res = await apiFetch(opts.url, {
         method: "POST",
         body: JSON.stringify(opts.body),
@@ -44,11 +34,13 @@ export function useOfflineBooking() {
       opts.onSuccess?.(data);
 
     } else {
-      // ── Offline path — queue the request ──────────────────
       if (!token) {
         toast.error("Session expired. Please log in again when you have internet.");
         throw new Error("No auth token");
       }
+
+      // Grab any images stored in IndexedDB during this session
+      const pendingImages = await imageGetAll();
 
       const { localInvoiceNo } = await queueRequest({
         url: opts.url,
@@ -56,7 +48,13 @@ export function useOfflineBooking() {
         body: opts.body,
         displayLabel: opts.displayLabel,
         token,
+        pendingImages,
       });
+
+      // Clear image store — now attached to queue item
+      for (const img of pendingImages) {
+        await imageDelete(img.id);
+      }
 
       opts.onOfflineQueued?.(localInvoiceNo);
     }

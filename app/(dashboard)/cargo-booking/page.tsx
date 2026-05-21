@@ -1880,13 +1880,22 @@ export default function CargoBooking() {
 
       // ── OFFLINE PATH ─────────────────────────────────────
       if (!isOnline) {
+        const { imageGetAll, imageDelete } = await import('@/lib/offline-db');
+        const pendingImages = await imageGetAll();
+
         const { localInvoiceNo } = await queueRequest({
           url: '/api/bookings/cargo',
           method: 'POST',
           body: payload,
           displayLabel: `Cargo — ${payload.contactName}`,
           token: token ?? '',
+          pendingImages,
         });
+
+        for (const img of pendingImages) {
+          await imageDelete(img.id);
+        }
+
         setOfflineModal({ open: true, invoiceNo: localInvoiceNo, name: payload.contactName });
         setIsSubmitting(false);
         return;

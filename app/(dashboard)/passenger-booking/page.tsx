@@ -521,13 +521,24 @@ function PassengerBookingContent() {
 
       // ── OFFLINE PATH ─────────────────────────────────────
       if (!isOnline) {
+        // Grab any images stored in IndexedDB during this session
+        const { imageGetAll, imageDelete } = await import('@/lib/offline-db');
+        const pendingImages = await imageGetAll();
+
         const { localInvoiceNo } = await queueRequest({
           url: '/api/bookings/passenger',
           method: 'POST',
           body: payload,
           displayLabel: `Passenger — ${name.trim()}`,
           token: token ?? '',
+          pendingImages,
         });
+
+        // Clear image store — they're now in the queue item
+        for (const img of pendingImages) {
+          await imageDelete(img.id);
+        }
+
         setOfflineModal({ open: true, invoiceNo: localInvoiceNo, name: name.trim() });
         setIsSubmitting(false);
         return;
