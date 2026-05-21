@@ -369,9 +369,10 @@ function PassengerBookingContent() {
   ): Promise<string> => {
     // ── OFFLINE: store as base64 in IndexedDB ─────────────
     if (!isOnline) {
+      console.log('[offline] Storing image offline:', file.name, imageType);
       const base64 = await fileToBase64(file);
       const offlineImg: OfflineImage = {
-        id: `${bookingId}-${imageType}-${Date.now()}`,
+        id: `offline-img-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,
         imageType,
         bookingType: 'passenger',
         mimeType: file.type.startsWith('image/') ? 'image/jpeg' : file.type,
@@ -379,6 +380,7 @@ function PassengerBookingContent() {
         base64,
       };
       await imageAdd(offlineImg);
+      console.log('[offline] Image stored in IndexedDB:', offlineImg.id);
       return 'offline';
     }
 
@@ -524,6 +526,7 @@ function PassengerBookingContent() {
         // Grab any images stored in IndexedDB during this session
         const { imageGetAll, imageDelete } = await import('@/lib/offline-db');
         const pendingImages = await imageGetAll();
+        console.log('[offline] Images to attach to queue:', pendingImages.length);
 
         const { localInvoiceNo } = await queueRequest({
           url: '/api/bookings/passenger',

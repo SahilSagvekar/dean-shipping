@@ -1,41 +1,33 @@
 "use client";
 
 // ============================================================
-// SYNC ENGINE
+// SYNC ENGINE — iOS Compatible
 // ============================================================
-// Called when the app comes back online.
-// For each PENDING queue item:
-//   1. Upload any pending images to Supabase Storage first
-//   2. Replay the API request with real image URLs
-//   3. Handle success / conflict / failure
+// Fires when app comes back online.
+// Flow per queue item:
+//   1. Submit booking → get real bookingId
+//   2. Fetch pending images from IndexedDB images store
+//   3. Upload each image to Supabase via /api/upload
 // ============================================================
 
 import {
   queueGetPending, queueUpdate, queueDelete,
   imageGetAll, imageDelete,
-  type QueuedRequest, type OfflineImage,
+  type QueuedRequest,
 } from "./offline-db";
 
-// ── Always use the freshest token from localStorage ───────────
-// This ensures sync works even if user logged out and back in
-// since the bookings were queued.
-function getFreshToken(fallbackFromQueue: string): string {
+// ── Always use freshest token from localStorage ───────────────
+function getFreshToken(fallback: string): string {
   try {
-    const stored = localStorage.getItem("token");
-    return stored ?? fallbackFromQueue;
+    return localStorage.getItem("token") ?? fallback;
   } catch {
-    return fallbackFromQueue;
+    return fallback;
   }
 }
 
-// ── Build fresh headers with current token ────────────────────
-function buildHeaders(queuedHeaders: Record<string, string>): Record<string, string> {
-  const fallback = queuedHeaders["Authorization"]?.replace("Bearer ", "") ?? "";
-  const freshToken = getFreshToken(fallback);
-  return {
-    ...queuedHeaders,
-    "Authorization": `Bearer ${freshToken}`,
-  };
+function buildHeaders(queued: Record<string, string>): Record<string, string> {
+  const fallback = queued["Authorization"]?.replace("Bearer ", "") ?? "";
+  return { ...queued, "Authorization": `Bearer ${getFreshToken(fallback)}` };
 }
 
 export type SyncResult = {
@@ -44,14 +36,15 @@ export type SyncResult = {
   errors: Array<{ label: string; reason: string }>;
 };
 
-// ── Upload a single offline image to Supabase via /api/upload ─
+// ── Upload one offline image ──────────────────────────────────
 async function uploadOfflineImage(
-  image: OfflineImage,
+  image: import("./offline-db").OfflineImage,
   bookingId: string,
   token: string
-): Promise<string | null> {
+): Promise<boolean> {
   try {
-    // Convert base64 data URL to blob
+    console.log("[sync] Uploading image:", image.id, image.imageType, image.bookingType);
+    
     const res = await fetch(image.base64);
     const blob = await res.blob();
     const file = new File([blob], image.fileName, { type: image.mimeType });
@@ -70,45 +63,48 @@ async function uploadOfflineImage(
     });
 
     if (uploadRes.ok) {
-      const data = await uploadRes.json();
-      return data.url as string;
+      console.log("[sync] Image uploaded successfully:", image.id);
+      return true;
     }
 
-    console.warn("[sync] Image upload failed:", await uploadRes.text());
-    return null;
+    const errText = await uploadRes.text();
+    console.warn("[sync] Image upload failed:", uploadRes.status, errText);
+    return false;
   } catch (err) {
     console.warn("[sync] Image upload error:", err);
-    return null;
+    return false;
   }
 }
 
-// ── Main sync function ────────────────────────────────────────
+// ── Main sync ─────────────────────────────────────────────────
 export async function runSync(): Promise<SyncResult> {
   const pending = await queueGetPending();
   const result: SyncResult = { succeeded: 0, failed: 0, errors: [] };
 
-  // Sort oldest first
+  console.log("[sync] Starting sync, pending items:", pending.length);
+
   const sorted = [...pending].sort((a, b) => a.timestamp - b.timestamp);
+
+  // Load all offline images once — keyed by queueItemId
+  let allOfflineImages: import("./offline-db").OfflineImage[] = [];
+  try {
+    allOfflineImages = await imageGetAll();
+    console.log("[sync] Offline images in store:", allOfflineImages.length);
+  } catch (err) {
+    console.warn("[sync] Could not load offline images:", err);
+  }
 
   for (const item of sorted) {
     await queueUpdate({ ...item, status: "SYNCING" });
 
+    const queuedToken = item.headers?.["Authorization"]?.replace("Bearer ", "") ?? "";
+    const token = getFreshToken(queuedToken);
+
     try {
-      // ── Step 1: Upload any pending images first ─────────────
-      const queuedToken = item.headers?.["Authorization"]?.replace("Bearer ", "") ?? "";
-      const token = getFreshToken(queuedToken);
-      let bodyObj: any = {};
-
-      try { bodyObj = JSON.parse(item.body); } catch { /* non-JSON body */ }
-
-      if (item.pendingImages && item.pendingImages.length > 0) {
-        // We need the real bookingId — submit booking first without images,
-        // then upload images with the returned bookingId.
-        // So images are uploaded in Step 2 after we get the booking response.
-      }
-
-      // ── Step 2: Submit the booking (with fresh token) ────
+      // ── Step 1: Submit booking ──────────────────────────────
       const freshHeaders = buildHeaders(item.headers);
+      console.log("[sync] Submitting:", item.url, item.displayLabel);
+
       const res = await fetch(item.url, {
         method: item.method,
         headers: freshHeaders,
@@ -121,63 +117,66 @@ export async function runSync(): Promise<SyncResult> {
         const realInvoiceNo =
           data?.booking?.invoiceNo ??
           data?.invoiceNo ??
-          data?.invoice?.invoiceNo ??
-          undefined;
+          data?.invoice?.invoiceNo;
 
         const bookingId =
           data?.booking?.id ??
-          data?.id ??
-          undefined;
+          data?.id;
 
-        // ── Step 3: Upload images now that we have bookingId ──
-        if (bookingId && item.pendingImages && item.pendingImages.length > 0) {
-          for (const img of item.pendingImages) {
-            await uploadOfflineImage(img, bookingId, token);
-            await imageDelete(img.id);
+        console.log("[sync] Booking created:", bookingId, realInvoiceNo);
+
+        // ── Step 2: Upload images for this booking ────────────
+        // Images stored in IndexedDB images store with bookingType matching
+        // Try both: images attached to this queue item AND any in the store
+        const itemImages = item.pendingImages ?? [];
+        const storeImages = allOfflineImages.filter(
+          img => !itemImages.find(i => i.id === img.id)
+        );
+        const imagesToUpload = [...itemImages, ...storeImages];
+
+        console.log("[sync] Images to upload:", imagesToUpload.length);
+
+        if (bookingId && imagesToUpload.length > 0) {
+          for (const img of imagesToUpload) {
+            const ok = await uploadOfflineImage(img, bookingId, token);
+            if (ok) {
+              try { await imageDelete(img.id); } catch { }
+            }
           }
         }
 
         await queueUpdate({ ...item, status: "DONE", realInvoiceNo });
         result.succeeded++;
-
-        // Clean up after 5 seconds
         setTimeout(() => queueDelete(item.id), 5000);
 
       } else if (res.status === 409 || res.status === 422) {
         let reason = "Conflict";
-        try {
-          const data = await res.json();
-          reason = data?.error ?? data?.message ?? `HTTP ${res.status}`;
-        } catch { }
+        try { const d = await res.json(); reason = d?.error ?? d?.message ?? reason; } catch { }
         await queueUpdate({ ...item, status: "FAILED", failReason: reason });
         result.failed++;
         result.errors.push({ label: item.displayLabel, reason });
 
       } else if (res.status === 401) {
-        // Token expired — leave as PENDING
         await queueUpdate({ ...item, status: "PENDING" });
 
       } else {
         let reason = `Server error ${res.status}`;
-        try {
-          const data = await res.json();
-          reason = data?.error ?? reason;
-        } catch { }
+        try { const d = await res.json(); reason = d?.error ?? reason; } catch { }
         await queueUpdate({ ...item, status: "FAILED", failReason: reason });
         result.failed++;
         result.errors.push({ label: item.displayLabel, reason });
       }
 
     } catch (networkErr) {
-      // Network error — leave as PENDING for next attempt
+      console.warn("[sync] Network error:", networkErr);
       await queueUpdate({ ...item, status: "PENDING" });
     }
   }
 
+  console.log("[sync] Done:", result);
   return result;
 }
 
 export async function hasPendingItems(): Promise<boolean> {
-  const pending = await queueGetPending();
-  return pending.length > 0;
+  return (await queueGetPending()).length > 0;
 }

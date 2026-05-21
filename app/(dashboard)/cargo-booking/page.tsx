@@ -1882,6 +1882,7 @@ export default function CargoBooking() {
       if (!isOnline) {
         const { imageGetAll, imageDelete } = await import('@/lib/offline-db');
         const pendingImages = await imageGetAll();
+        console.log('[offline] Images to attach to queue:', pendingImages.length);
 
         const { localInvoiceNo } = await queueRequest({
           url: '/api/bookings/cargo',
