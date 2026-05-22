@@ -3,9 +3,6 @@
 // ============================================================
 // SERVICE WORKER REGISTRATION
 // ============================================================
-// Registers sw-custom.js on mount.
-// Place this component inside the root layout once.
-// ============================================================
 
 import { useEffect } from "react";
 
@@ -18,6 +15,35 @@ export function ServiceWorkerRegister() {
       .register("/sw-custom.js")
       .then((reg) => {
         console.log("[SW] Registered:", reg.scope);
+
+        // Force new SW to activate immediately
+        if (reg.waiting) {
+          reg.waiting.postMessage("SKIP_WAITING");
+        }
+
+        reg.addEventListener("updatefound", () => {
+          const newWorker = reg.installing;
+          if (!newWorker) return;
+          newWorker.addEventListener("statechange", () => {
+            if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
+              newWorker.postMessage("SKIP_WAITING");
+            }
+          });
+        });
+
+        // Pre-warm cache by visiting key pages silently
+        if (reg.active) {
+          const pagesToWarm = [
+            "/passenger-booking",
+            "/cargo-booking", 
+            "/vehicle-booking",
+          ];
+          pagesToWarm.forEach((path) => {
+            fetch(path, { method: "GET", credentials: "same-origin" })
+              .then(() => console.log("[SW] Warmed cache:", path))
+              .catch(() => {});
+          });
+        }
       })
       .catch((err) => {
         console.warn("[SW] Registration failed:", err);

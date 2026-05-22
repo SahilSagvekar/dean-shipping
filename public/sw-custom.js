@@ -1,18 +1,18 @@
 // ============================================================
-// CUSTOM SERVICE WORKER — iOS Compatible
+// SERVICE WORKER — Offline Support for Dean's Shipping
 // ============================================================
-// Background Sync API is NOT supported on iOS (all browsers
-// use WebKit which doesn't implement it).
-//
-// Sync is handled in offline-context.tsx instead — it fires
-// automatically when the agent opens the app with internet.
-//
-// This file handles basic app shell caching only.
+// Strategy:
+//   - HTML pages → Network first, fall back to cache
+//   - JS/CSS/fonts → Cache first, fall back to network
+//   - API calls → Network only (handled by IndexedDB queue)
+//   - Images → Cache first, fall back to network
 // ============================================================
 
-const CACHE_NAME = "deans-shipping-v1";
+const CACHE_NAME = "deans-shipping-v2";
+const OFFLINE_PAGE = "/offline.html";
 
-const APP_SHELL = [
+// Pages to pre-cache on install
+const PRECACHE_PAGES = [
   "/",
   "/passenger-booking",
   "/cargo-booking",
@@ -20,44 +20,124 @@ const APP_SHELL = [
   "/manifest.json",
 ];
 
-// Cache app shell on install
+// ── INSTALL — pre-cache what we can ──────────────────────────
 self.addEventListener("install", (event) => {
+  console.log("[SW] Installing...");
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(APP_SHELL).catch((err) => {
-        // Don't fail install if some URLs aren't available
-        console.warn("[SW] App shell cache partial failure:", err);
-      });
+    caches.open(CACHE_NAME).then(async (cache) => {
+      // Cache each page individually so one failure doesn't block others
+      for (const url of PRECACHE_PAGES) {
+        try {
+          await cache.add(url);
+          console.log("[SW] Pre-cached:", url);
+        } catch (err) {
+          console.warn("[SW] Failed to pre-cache:", url, err);
+        }
+      }
     })
   );
   self.skipWaiting();
 });
 
-// Clean up old caches on activate
+// ── ACTIVATE — clean old caches ───────────────────────────────
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(
         keys
           .filter((key) => key !== CACHE_NAME)
-          .map((key) => caches.delete(key))
+          .map((key) => {
+            console.log("[SW] Deleting old cache:", key);
+            return caches.delete(key);
+          })
       )
     )
   );
   self.clients.claim();
 });
 
-// Serve from cache, fall back to network
+// ── FETCH — serve requests ────────────────────────────────────
 self.addEventListener("fetch", (event) => {
-  // Only handle GET requests — POST/PATCH go straight to network
-  if (event.request.method !== "GET") return;
+  const { request } = event;
+  const url = new URL(request.url);
 
-  // Don't intercept API calls — those go through IndexedDB queue
-  if (event.request.url.includes("/api/")) return;
+  // Skip non-GET requests — POST/PATCH handled by IndexedDB queue
+  if (request.method !== "GET") return;
 
+  // Skip API calls — never cache these
+  if (url.pathname.startsWith("/api/")) return;
+
+  // Skip chrome-extension and other non-http requests
+  if (!url.protocol.startsWith("http")) return;
+
+  // ── Next.js static assets (_next/static) ─────────────────
+  // These have content hashes — cache forever
+  if (url.pathname.startsWith("/_next/static/")) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((response) => {
+          if (response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
+          return response;
+        });
+      })
+    );
+    return;
+  }
+
+  // ── Next.js chunk files (_next/...) ──────────────────────
+  if (url.pathname.startsWith("/_next/")) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        return cached || fetch(request).then((response) => {
+          if (response.ok) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          }
+          return response;
+        });
+      })
+    );
+    return;
+  }
+
+  // ── HTML pages — network first, cache fallback ────────────
+  // Try network first so we always serve fresh pages when online.
+  // Fall back to cache when offline.
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      return cached || fetch(event.request);
-    })
+    fetch(request)
+      .then((response) => {
+        // Cache successful page responses for offline use
+        if (response.ok && response.status === 200) {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => {
+            cache.put(request, clone);
+            console.log("[SW] Cached page:", url.pathname);
+          });
+        }
+        return response;
+      })
+      .catch(() => {
+        // Network failed — try cache
+        console.log("[SW] Offline, serving from cache:", url.pathname);
+        return caches.match(request).then((cached) => {
+          if (cached) return cached;
+          // If no cached version, try the root cached page
+          return caches.match("/") || new Response(
+            "<h1>You are offline</h1><p>Please open this page while online first.</p>",
+            { headers: { "Content-Type": "text/html" } }
+          );
+        });
+      })
   );
+});
+
+// ── MESSAGE — force update ────────────────────────────────────
+self.addEventListener("message", (event) => {
+  if (event.data === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
