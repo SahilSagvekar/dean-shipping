@@ -123,6 +123,17 @@ export async function PATCH(
                 data: updateData,
             });
 
+            // ── Clear reminder notifications when marked as PAID ──
+            if (body.paymentStatus === "PAID") {
+                await tx.notification.deleteMany({
+                    where: {
+                        userId: updatedInvoice.userId,
+                        type: "payment_reminder",
+                        isRead: false,
+                    },
+                });
+            }
+
             // Sync payment status to the linked booking
             if (body.paymentStatus) {
                 if (updatedInvoice.cargoBookingId) {

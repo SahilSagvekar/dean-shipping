@@ -207,6 +207,15 @@ export async function POST(request: NextRequest) {
                     });
                 }
 
+                // ── Clear reminder notifications on payment ────────
+                await tx.notification.deleteMany({
+                    where: {
+                        userId: invoice.userId,
+                        type: "payment_reminder",
+                        isRead: false,
+                    },
+                });
+
                 // Audit log
                 await tx.auditLog.create({
                     data: {
