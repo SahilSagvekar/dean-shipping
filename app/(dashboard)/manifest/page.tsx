@@ -1,32 +1,17 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { toast } from "sonner";
 import {
-  ChevronDown,
-  ChevronRight,
-  MapPin,
-  Loader2,
-  Ship,
-  Package,
-  Calendar,
-  Users,
-  Anchor,
-  ArrowDown,
-  ArrowUp,
-  Minus,
-  Printer,
-  Check,
-  Clock,
-  DollarSign,
-  Eye,
-  X,
+  Ship, Loader2, Search, Filter, X, Printer,
+  ArrowDown, ArrowUp, Minus, MapPin, Calendar, Package,
+  Users, ChevronDown, Anchor, RotateCcw,
 } from "lucide-react";
-import imgRectangle228 from "@/app/assets/0630bc807bbd9122cb449e66c33d18d13536d121.png";
-import imgRectangle2 from "@/app/assets/7bfea36700cced4af0de8d5f4074e11966bfadd9.png";
 
-// ── Types ──────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────
+// TYPES
+// ─────────────────────────────────────────────────────────────
 
 interface VoyageStop {
   stopOrder: number;
@@ -64,6 +49,7 @@ interface VoyageListItem {
 
 interface StopBooking {
   id: string;
+  manifestItemId?: string;
   invoiceNo?: string;
   fromLocation: string;
   toLocation: string;
@@ -73,17 +59,13 @@ interface StopBooking {
   loadStopOrder: number;
   unloadStopOrder: number;
   itemSummary: string;
-  // Cargo-specific
   type?: string;
-  containerNo?: string;
   service?: string;
   contactName?: string;
-  // Passenger-specific
   name?: string;
   adultCount?: number;
   childCount?: number;
   infantCount?: number;
-  // Relations
   user?: { firstName: string; lastName: string };
   items?: { itemType: string; quantity: number; total: number }[];
   invoice?: { paymentMode: string | null; paymentStatus: string } | null;
@@ -100,854 +82,765 @@ interface StopManifest {
   unload: StopBooking[];
   staysOnBoard: StopBooking[];
   onBoard: StopBooking[];
-  counts: {
-    loading: number;
-    unloading: number;
-    stayingOnBoard: number;
-    totalOnBoard: number;
-  };
 }
 
 interface VoyageDetail {
-  voyage: {
-    id: string;
-    voyageNo: number;
-    shipName: string;
-    date: string;
-    status: string;
-    from: { code: string; name: string } | null;
-    to: { code: string; name: string } | null;
-  };
+  voyage: { voyageNo: number; shipName: string; date: string; from: any; to: any };
   stops: StopManifest[];
-  summary: {
-    totalCargo: number;
-    totalPassengers: number;
-    totalBookings: number;
-    totalAmount: number;
-    paidAmount: number;
-    unpaidAmount: number;
-    cargo: { dry: number; frozen: number; cooler: number };
-  };
+  summary: any;
 }
 
-// ── Color Palettes ─────────────────────────────────────
+interface LocationOption { code: string; name: string; }
 
-const VOYAGE_COLORS = [
-  "bg-[#5f8a71]",
-  "bg-[#edb8c1]",
-  "bg-[#aed1ff]",
-  "bg-[#d8d2b2]",
-  "bg-[#99d9e4]",
-  "bg-[#ccc4c4]",
-  "bg-[rgba(25,177,134,0.5)]",
+// ─────────────────────────────────────────────────────────────
+// FILTER BAR
+// ─────────────────────────────────────────────────────────────
+
+const CARGO_TYPES = [
+  { value: "", label: "All Types" },
+  { value: "DRY", label: "🟡 Dry Box" },
+  { value: "FROZEN", label: "🔵 Frozen" },
+  { value: "COOLER", label: "🟢 Cooler" },
+  { value: "PASSENGER", label: "👤 Passenger" },
+  { value: "VEHICLE", label: "🚗 Vehicle" },
 ];
 
-const STOP_SECTION_COLORS: Record<string, string> = {
-  load: "bg-emerald-50 border-emerald-300",
-  unload: "bg-amber-50 border-amber-300",
-  stays: "bg-blue-50 border-blue-300",
+const WEEK_OPTIONS = [
+  { value: "", label: "All Dates" },
+  { value: "last", label: "Last Week" },
+  { value: "this", label: "This Week" },
+  { value: "next", label: "Next Week" },
+];
+
+const STATUS_OPTIONS = [
+  { value: "", label: "All Status" },
+  { value: "SCHEDULED", label: "Scheduled" },
+  { value: "BOARDING", label: "Boarding" },
+  { value: "DEPARTED", label: "Departed" },
+  { value: "ARRIVED", label: "Arrived" },
+  { value: "COMPLETED", label: "Completed" },
+];
+
+function FilterBar({
+  filters, onChange, locations,
+}: {
+  filters: Record<string, string>;
+  onChange: (k: string, v: string) => void;
+  locations: LocationOption[];
+}) {
+  const hasActive = Object.values(filters).some((v) => v !== "");
+
+  return (
+    <div className="bg-white border border-gray-100 rounded-2xl p-4 mb-6 shadow-sm">
+      <div className="flex flex-wrap gap-3 items-center">
+        {/* Search by voyage no */}
+        <div className="relative flex-1 min-w-[140px] max-w-[200px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+          <input
+            type="number"
+            placeholder="Voyage #"
+            value={filters.search}
+            onChange={(e) => onChange("search", e.target.value)}
+            className="w-full h-10 pl-9 pr-3 bg-gray-50 border border-gray-200 rounded-xl text-[13px] font-semibold outline-none focus:border-[#296341] focus:bg-white transition-colors"
+          />
+        </div>
+
+        {/* Week quick filter */}
+        <div className="relative">
+          <select
+            value={filters.week}
+            onChange={(e) => { onChange("week", e.target.value); onChange("dateFrom", ""); onChange("dateTo", ""); }}
+            className="h-10 pl-3 pr-8 bg-gray-50 border border-gray-200 rounded-xl text-[13px] font-semibold outline-none focus:border-[#296341] appearance-none cursor-pointer transition-colors"
+          >
+            {WEEK_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 pointer-events-none" />
+        </div>
+
+        {/* Date range */}
+        <input
+          type="date"
+          value={filters.dateFrom}
+          onChange={(e) => { onChange("dateFrom", e.target.value); onChange("week", ""); }}
+          className="h-10 px-3 bg-gray-50 border border-gray-200 rounded-xl text-[13px] font-semibold outline-none focus:border-[#296341] transition-colors"
+          title="From date"
+        />
+        <span className="text-gray-300 font-bold">→</span>
+        <input
+          type="date"
+          value={filters.dateTo}
+          onChange={(e) => { onChange("dateTo", e.target.value); onChange("week", ""); }}
+          className="h-10 px-3 bg-gray-50 border border-gray-200 rounded-xl text-[13px] font-semibold outline-none focus:border-[#296341] transition-colors"
+          title="To date"
+        />
+
+        {/* Location filter */}
+        <div className="relative">
+          <MapPin className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
+          <select
+            value={filters.location}
+            onChange={(e) => onChange("location", e.target.value)}
+            className="h-10 pl-7 pr-8 bg-gray-50 border border-gray-200 rounded-xl text-[13px] font-semibold outline-none focus:border-[#296341] appearance-none cursor-pointer transition-colors"
+          >
+            <option value="">All Locations</option>
+            {locations.map((l) => (
+              <option key={l.code} value={l.code}>{l.code} — {l.name}</option>
+            ))}
+          </select>
+          <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 pointer-events-none" />
+        </div>
+
+        {/* Cargo type filter */}
+        <div className="relative">
+          <Package className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
+          <select
+            value={filters.cargoType}
+            onChange={(e) => onChange("cargoType", e.target.value)}
+            className="h-10 pl-7 pr-8 bg-gray-50 border border-gray-200 rounded-xl text-[13px] font-semibold outline-none focus:border-[#296341] appearance-none cursor-pointer transition-colors"
+          >
+            {CARGO_TYPES.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 pointer-events-none" />
+        </div>
+
+        {/* Status filter */}
+        <div className="relative">
+          <select
+            value={filters.status}
+            onChange={(e) => onChange("status", e.target.value)}
+            className="h-10 px-3 pr-8 bg-gray-50 border border-gray-200 rounded-xl text-[13px] font-semibold outline-none focus:border-[#296341] appearance-none cursor-pointer transition-colors"
+          >
+            {STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 pointer-events-none" />
+        </div>
+
+        {/* Clear all */}
+        {hasActive && (
+          <button
+            onClick={() => ["search","week","dateFrom","dateTo","location","cargoType","status"].forEach(k => onChange(k, ""))}
+            className="h-10 px-4 bg-red-50 text-red-500 border border-red-200 rounded-xl text-[13px] font-bold flex items-center gap-1.5 hover:bg-red-100 transition-colors"
+          >
+            <X className="w-3.5 h-3.5" /> Clear
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// VOYAGE CARD
+// ─────────────────────────────────────────────────────────────
+
+const STATUS_COLOR: Record<string, string> = {
+  SCHEDULED: "bg-blue-50 text-blue-600 border-blue-200",
+  BOARDING:  "bg-amber-50 text-amber-600 border-amber-200",
+  DEPARTED:  "bg-purple-50 text-purple-600 border-purple-200",
+  ARRIVED:   "bg-green-50 text-green-600 border-green-200",
+  COMPLETED: "bg-gray-50 text-gray-500 border-gray-200",
+  CANCELLED: "bg-red-50 text-red-500 border-red-200",
 };
 
-// ── Helper Components ──────────────────────────────────
-
-function PaymentBadge({ status }: { status: string }) {
-  const isPaid = status === "PAID";
-  return (
-    <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${isPaid
-          ? "bg-green-100 text-green-800 border border-green-300"
-          : "bg-red-100 text-red-800 border border-red-300"
-        }`}
-    >
-      {isPaid ? "Paid" : "Unpaid"}
-    </span>
-  );
-}
-
-function TypeBadge({ type }: { type: string }) {
-  const colors: Record<string, string> = {
-    CARGO: "bg-indigo-100 text-indigo-800 border-indigo-300",
-    PASSENGER: "bg-purple-100 text-purple-800 border-purple-300",
-  };
-  return (
-    <span
-      className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold border ${colors[type] || "bg-gray-100 text-gray-800 border-gray-300"
-        }`}
-    >
-      {type === "CARGO" ? (
-        <><Package className="w-3 h-3 mr-1" /> Cargo</>
-      ) : (
-        <><Users className="w-3 h-3 mr-1" /> Passenger</>
-      )}
-    </span>
-  );
-}
-
-// ── Booking Row (Mobile Card + Desktop Table Row) ──────
-
-function MobileBookingCard({
-  booking,
-  action,
+function VoyageCard({
+  voyage, isExpanded, onToggle, isAdmin, apiFetch,
 }: {
-  booking: StopBooking;
-  action: "load" | "unload" | "stays";
+  voyage: VoyageListItem;
+  isExpanded: boolean;
+  onToggle: () => void;
+  isAdmin: boolean;
+  apiFetch: any;
 }) {
-  const senderName = booking.user
-    ? `${booking.user.firstName} ${booking.user.lastName}`
-    : booking.contactName || booking.name || "—";
+  const date = new Date(voyage.date).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+  const route = voyage.stops.length > 0
+    ? voyage.stops.map((s) => s.location.code).join(" → ")
+    : `${voyage.from?.code ?? "?"} → ${voyage.to?.code ?? "?"}`;
+  const statusClass = STATUS_COLOR[voyage.status] ?? STATUS_COLOR.SCHEDULED;
+  const { summary: s } = voyage;
+
+  const [detail, setDetail] = useState<VoyageDetail | null>(null);
+  const [isLoadingDetail, setIsLoadingDetail] = useState(false);
+
+  useEffect(() => {
+    if (!isExpanded || detail) return;
+    setIsLoadingDetail(true);
+    apiFetch(`/api/manifest/voyages/${voyage.id}`)
+      .then((r: Response) => r.json())
+      .then((d: VoyageDetail) => setDetail(d))
+      .catch(() => toast.error("Failed to load manifest"))
+      .finally(() => setIsLoadingDetail(false));
+  }, [isExpanded]);
+
+  const handleTrash = async (manifestItemId: string) => {
+    if (!confirm("Move this item to trash?")) return;
+    const res = await apiFetch(`/api/manifest/${manifestItemId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "TRASHED" }),
+    });
+    if (res.ok) {
+      toast.success("Moved to trash");
+      // Reload detail
+      setDetail(null);
+      const r = await apiFetch(`/api/manifest/voyages/${voyage.id}`);
+      if (r.ok) setDetail(await r.json());
+    } else {
+      toast.error("Failed");
+    }
+  };
+
+  const handlePrint = () => {
+    if (!detail) return;
+    const { voyage: v, stops } = detail;
+    const dateStr = new Date(v.date).toLocaleDateString("en-GB", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
+    const routeStr = stops.map((s) => s.location.code).join(" → ");
+    const html = `<!DOCTYPE html><html><head><title>Manifest #${v.voyageNo}</title>
+    <style>body{font-family:Arial,sans-serif;margin:20px;color:#333;font-size:12px}
+    h1{color:#296341;font-size:20px}h2{color:#296341;font-size:14px;border-bottom:2px solid #296341;padding-bottom:4px;margin-top:16px}
+    table{width:100%;border-collapse:collapse;margin:8px 0}th,td{border:1px solid #ccc;padding:4px 8px;text-align:left}
+    th{background:#e8f4ee;font-weight:bold}.paid{color:green;font-weight:bold}.unpaid{color:red;font-weight:bold}
+    @media print{body{margin:10px}}</style></head><body>
+    <h1>MANIFEST — Voyage #${v.voyageNo}</h1>
+    <p>${v.shipName} | ${dateStr} | ${routeStr}</p>
+    ${stops.map((stop) => `
+      <h2>${stop.location.code} — ${stop.location.name}
+        ${stop.arrivalTime ? ` | Arrive: ${stop.arrivalTime}` : ""}
+        ${stop.departureTime ? ` | Depart: ${stop.departureTime}` : ""}
+      </h2>
+      ${[...stop.load.map((b: any) => ({...b,_a:"LOAD"})),...stop.unload.map((b: any) => ({...b,_a:"UNLOAD"})),...stop.staysOnBoard.map((b: any) => ({...b,_a:"ON BOARD"}))]
+        .map((b: any) => `<table><tr><th>Action</th><th>Invoice</th><th>Type</th><th>Name</th><th>Details</th><th>Amount</th><th>Payment</th></tr>
+        <tr><td>${b._a}</td><td>${b.invoiceNo||"—"}</td><td>${b.bookingType}</td>
+        <td>${b.user?`${b.user.firstName} ${b.user.lastName}`:b.contactName||b.name||"—"}</td>
+        <td>${b.itemSummary}</td><td>$${b.totalAmount.toFixed(2)}</td>
+        <td class="${b.paymentStatus==="PAID"?"paid":"unpaid"}">${b.paymentStatus}</td></tr></table>`).join("")}`).join("")}
+    <script>window.onload=function(){window.print()}<\/script></body></html>`;
+    const w = window.open("", "_blank");
+    if (!w) { toast.error("Allow popups to print"); return; }
+    w.document.write(html); w.document.close();
+  };
 
   return (
-    <div className="md:hidden p-4 rounded-xl border border-gray-200/60 bg-white/40 mb-2 space-y-3">
-      <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-              {action === "load" && <ArrowDown className="w-4 h-4 text-emerald-600 flex-shrink-0" />}
-              {action === "unload" && <ArrowUp className="w-4 h-4 text-amber-600 flex-shrink-0" />}
-              {action === "stays" && <Minus className="w-4 h-4 text-blue-500 flex-shrink-0" />}
-              <span className="text-sm font-mono font-bold text-gray-800">
-                  {booking.invoiceNo || "—"}
-              </span>
+    <div className={`bg-white border rounded-2xl transition-all duration-200 overflow-hidden ${isExpanded ? "border-[#296341]/30 shadow-md" : "border-gray-100 hover:shadow-sm hover:border-[#296341]/20"}`}>
+      {/* Card header — always visible, click to toggle */}
+      <button
+        onClick={onToggle}
+        className="w-full flex flex-col sm:flex-row sm:items-center gap-0 text-left"
+      >
+        {/* Left — identity */}
+        <div className="flex items-center gap-4 px-5 py-4 flex-1 min-w-0">
+          <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors ${isExpanded ? "bg-[#296341] " : "bg-[#296341]/10"}`}>
+            <Ship className={`w-5 h-5 ${isExpanded ? "text-white" : "text-[#296341]"}`} />
           </div>
-          <PaymentBadge status={booking.paymentStatus} />
-      </div>
-      
-      <div className="flex justify-between items-start gap-2">
-          <div className="flex-1">
-              <p className="text-sm font-bold text-gray-900">{senderName}</p>
-              <p className="text-xs text-gray-500 mt-0.5">{booking.itemSummary}</p>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[17px] font-black text-gray-900">#{voyage.voyageNo}</span>
+              <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${statusClass}`}>{voyage.status}</span>
+              <span className="text-[12px] text-gray-400 font-medium">{voyage.shipName}</span>
+            </div>
+            <div className="flex items-center gap-1.5 mt-0.5">
+              <MapPin className="w-3 h-3 text-gray-400 flex-shrink-0" />
+              <span className="text-[13px] text-gray-600 font-semibold truncate">{route}</span>
+            </div>
           </div>
-          <div className="text-right">
-              <p className="text-sm font-black text-gray-900">${booking.totalAmount.toFixed(2)}</p>
-              <TypeBadge type={booking.bookingType} />
+        </div>
+
+        {/* Date */}
+        <div className="hidden lg:flex items-center gap-2 px-4 border-l border-gray-100 py-4">
+          <Calendar className="w-4 h-4 text-gray-400" />
+          <span className="text-[13px] font-bold text-gray-600 whitespace-nowrap">{date}</span>
+        </div>
+
+        {/* Stats */}
+        <div className="flex items-center gap-5 px-5 sm:px-4 pb-4 sm:py-4 sm:border-l border-gray-100">
+          {s.cargoBookings > 0 && <div className="text-center"><p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Cargo</p><p className="text-[16px] font-black text-gray-800">{s.cargoBookings}</p></div>}
+          {s.totalPassengers > 0 && <div className="text-center"><p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Pax</p><p className="text-[16px] font-black text-purple-600">{s.totalPassengers}</p></div>}
+          {s.dry > 0 && <div className="text-center"><p className="text-[10px] text-amber-500 font-bold uppercase tracking-wide">Dry</p><p className="text-[16px] font-black text-amber-600">{s.dry}</p></div>}
+          {s.frozen > 0 && <div className="text-center"><p className="text-[10px] text-blue-400 font-bold uppercase tracking-wide">Frozen</p><p className="text-[16px] font-black text-blue-600">{s.frozen}</p></div>}
+          {s.cooler > 0 && <div className="text-center"><p className="text-[10px] text-green-500 font-bold uppercase tracking-wide">Cooler</p><p className="text-[16px] font-black text-green-600">{s.cooler}</p></div>}
+          <div className="text-center"><p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Revenue</p><p className="text-[15px] font-black text-gray-800">${s.totalAmount.toFixed(0)}</p></div>
+          {s.unpaidAmount > 0 && <div className="text-center"><p className="text-[10px] text-red-400 font-bold uppercase tracking-wide">Unpaid</p><p className="text-[15px] font-black text-red-600">${s.unpaidAmount.toFixed(0)}</p></div>}
+        </div>
+
+        {/* Chevron */}
+        <div className="px-5 pb-4 sm:py-4 sm:border-l border-gray-100 flex-shrink-0 flex items-center">
+          <ChevronDown className={`w-5 h-5 text-gray-400 transition-transform duration-200 ${isExpanded ? "rotate-180" : ""}`} />
+        </div>
+      </button>
+
+      {/* Expanded manifest */}
+      {isExpanded && (
+        <div className="border-t border-gray-100">
+          {/* Summary + print */}
+          {detail && (
+            <div className="flex flex-wrap items-center gap-6 px-5 py-3 bg-gray-50 border-b border-gray-100">
+              <div className="flex gap-5 flex-1">
+                <div className="text-center"><p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Bookings</p><p className="text-lg font-black text-gray-800">{detail.summary.totalBookings}</p></div>
+                <div className="text-center"><p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Revenue</p><p className="text-lg font-black text-gray-800">${detail.summary.totalAmount?.toFixed(0)}</p></div>
+                <div className="text-center"><p className="text-[10px] text-green-500 font-bold uppercase tracking-wide">Paid</p><p className="text-lg font-black text-green-600">${detail.summary.paidAmount?.toFixed(0)}</p></div>
+                {detail.summary.unpaidAmount > 0 && <div className="text-center"><p className="text-[10px] text-red-400 font-bold uppercase tracking-wide">Unpaid</p><p className="text-lg font-black text-red-500">${detail.summary.unpaidAmount?.toFixed(0)}</p></div>}
+              </div>
+              <button onClick={handlePrint} className="flex items-center gap-1.5 text-[13px] font-bold text-gray-500 hover:text-gray-800 transition-colors">
+                <Printer className="w-4 h-4" /> Print
+              </button>
+            </div>
+          )}
+
+          {/* Stops */}
+          <div className="px-4 py-4 space-y-3">
+            {isLoadingDetail ? (
+              <div className="flex justify-center py-10"><Loader2 className="w-8 h-8 animate-spin text-[#296341]" /></div>
+            ) : !detail ? null : detail.stops.length === 0 ? (
+              <p className="text-center py-8 text-gray-400 text-[13px]">No stops configured</p>
+            ) : (
+              detail.stops.map((stop, idx) => {
+                const isFirst = idx === 0, isLast = idx === detail.stops.length - 1;
+                const label = isFirst ? "Departure" : isLast ? "Final Stop" : `Stop ${stop.stopOrder}`;
+                const total = stop.load.length + stop.unload.length + stop.staysOnBoard.length;
+                return (
+                  <div key={stop.stopOrder} className="border border-gray-100 rounded-xl overflow-hidden">
+                    <div className="bg-gray-50 px-4 py-3 flex items-center gap-3 border-b border-gray-100">
+                      <div className="w-6 h-6 bg-[#296341] rounded-full flex items-center justify-center flex-shrink-0">
+                        <span className="text-white text-[10px] font-black">{stop.stopOrder}</span>
+                      </div>
+                      <span className="font-black text-gray-900">{stop.location.code}</span>
+                      <span className="text-[13px] text-gray-500">{stop.location.name}</span>
+                      <span className="text-[11px] font-bold text-gray-400 uppercase">{label}</span>
+                      <div className="flex-1" />
+                      {stop.arrivalTime && <span className="text-[11px] text-gray-400">Arr {stop.arrivalTime}</span>}
+                      {stop.departureTime && <span className="text-[11px] text-gray-400">Dep {stop.departureTime}</span>}
+                      <span className="text-[12px] font-bold text-gray-500">{total} items</span>
+                    </div>
+                    <div className="py-1">
+                      {total === 0 ? (
+                        <p className="text-center py-4 text-[12px] text-gray-400 italic">No activity</p>
+                      ) : (
+                        <>
+                          <StopSection title="Loading" icon={<ArrowDown className="w-3.5 h-3.5 text-emerald-500" />} bookings={stop.load} action="load" isAdmin={isAdmin} onTrash={handleTrash} />
+                          <StopSection title="Unloading" icon={<ArrowUp className="w-3.5 h-3.5 text-amber-500" />} bookings={stop.unload} action="unload" isAdmin={isAdmin} onTrash={handleTrash} />
+                          <StopSection title="Stays On Board" icon={<Minus className="w-3.5 h-3.5 text-blue-400" />} bookings={stop.staysOnBoard} action="stays" />
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
-      </div>
-      
-      <div className="text-[11px] font-bold text-gray-400 uppercase flex items-center gap-1">
-          <MapPin className="w-3 h-3" /> {booking.fromLocation} → {booking.toLocation}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
 
-function DesktopBookingRow({
-  booking,
-  action,
-}: {
-  booking: StopBooking;
-  action: "load" | "unload" | "stays";
-}) {
-  const senderName = booking.user
-    ? `${booking.user.firstName} ${booking.user.lastName}`
-    : booking.contactName || booking.name || "—";
+// ─────────────────────────────────────────────────────────────
+// VOYAGE DETAIL MODAL
+// ─────────────────────────────────────────────────────────────
 
+function BookingRow({ b, action, isAdmin, onTrash }: {
+  b: StopBooking;
+  action: "load" | "unload" | "stays";
+  isAdmin?: boolean;
+  onTrash?: (id: string) => void;
+}) {
+  const name = b.user ? `${b.user.firstName} ${b.user.lastName}` : b.contactName || b.name || "—";
   return (
-    <tr className="hidden lg:table-row border-b border-gray-200/60 hover:bg-white/60 transition-colors">
-      <td className="py-2.5 px-3">
-        <div className="flex items-center gap-2">
-          {action === "load" && <ArrowDown className="w-4 h-4 text-emerald-600 flex-shrink-0" />}
-          {action === "unload" && <ArrowUp className="w-4 h-4 text-amber-600 flex-shrink-0" />}
-          {action === "stays" && <Minus className="w-4 h-4 text-blue-500 flex-shrink-0" />}
-          <span className="text-sm font-mono font-bold text-gray-800">
-            {booking.invoiceNo || "—"}
-          </span>
-        </div>
-      </td>
-      <td className="py-2.5 px-3">
-        <TypeBadge type={booking.bookingType} />
-      </td>
-      <td className="py-2.5 px-3 text-sm text-gray-700 font-medium">{senderName}</td>
-      <td className="py-2.5 px-3 text-sm text-gray-700 max-w-[200px] truncate">
-        {booking.itemSummary}
-      </td>
-      <td className="py-2.5 px-3 text-sm font-medium text-gray-800">
-        {booking.fromLocation} → {booking.toLocation}
-      </td>
-      <td className="py-2.5 px-3 text-sm font-bold text-gray-800">
-        ${booking.totalAmount.toFixed(2)}
-      </td>
-      <td className="py-2.5 px-3">
-        <PaymentBadge status={booking.paymentStatus} />
-      </td>
-    </tr>
+    <div className="flex items-center gap-3 py-2.5 px-4 rounded-lg hover:bg-gray-50 transition-colors group">
+      <div className="flex-shrink-0">
+        {action === "load"   && <ArrowDown className="w-4 h-4 text-emerald-500" />}
+        {action === "unload" && <ArrowUp   className="w-4 h-4 text-amber-500" />}
+        {action === "stays"  && <Minus     className="w-4 h-4 text-blue-400" />}
+      </div>
+      <span className="w-24 font-mono text-[12px] font-bold text-gray-500 flex-shrink-0">{b.invoiceNo ?? "—"}</span>
+      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 ${b.bookingType === "CARGO" ? "bg-amber-50 text-amber-700" : "bg-purple-50 text-purple-700"}`}>
+        {b.bookingType}
+      </span>
+      <span className="flex-1 text-[13px] font-medium text-gray-700 truncate">{name}</span>
+      <span className="text-[12px] text-gray-500 truncate max-w-[160px] hidden md:block">{b.itemSummary}</span>
+      <span className="text-[13px] font-bold text-gray-800 flex-shrink-0">${b.totalAmount.toFixed(0)}</span>
+      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 ${b.paymentStatus === "PAID" ? "bg-green-50 text-green-600" : "bg-red-50 text-red-500"}`}>
+        {b.paymentStatus}
+      </span>
+      {isAdmin && action === "unload" && onTrash && b.manifestItemId && (
+        <button onClick={() => onTrash(b.manifestItemId!)} className="text-[11px] text-red-400 hover:text-red-600 font-bold opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+          🗑
+        </button>
+      )}
+    </div>
   );
 }
 
-// ── Stop Section (Load / Unload / Stays On Board) ──────
-
-function StopSection({
-  title,
-  icon,
-  bookings,
-  action,
-  colorClass,
-}: {
-  title: string;
-  icon: React.ReactNode;
-  bookings: StopBooking[];
-  action: "load" | "unload" | "stays";
-  colorClass: string;
+function StopSection({ title, icon, bookings, action, isAdmin, onTrash }: {
+  title: string; icon: React.ReactNode; bookings: StopBooking[];
+  action: "load" | "unload" | "stays"; isAdmin?: boolean; onTrash?: (id: string) => void;
 }) {
   if (bookings.length === 0) return null;
-
   return (
-    <div className={`border rounded-xl overflow-hidden mb-3 ${colorClass}`}>
-      <div className="px-4 py-3 flex items-center justify-between border-b border-inherit bg-inherit/50 backdrop-blur-sm sticky top-0 z-10">
-        <div className="flex items-center gap-2">
-            {icon}
-            <span className="font-bold text-sm text-gray-800 uppercase tracking-tight">
-                {title}
-            </span>
-        </div>
-        <span className="bg-gray-900/10 px-2 py-0.5 rounded text-xs font-black">
-            {bookings.length}
-        </span>
+    <div className="mb-3">
+      <div className="flex items-center gap-2 mb-1 px-4">
+        {icon}
+        <span className="text-[12px] font-black uppercase tracking-widest text-gray-500">{title} ({bookings.length})</span>
       </div>
-      
-      <div className="p-2 lg:p-0 overflow-x-auto">
-        <table className="hidden lg:table w-full">
-          <thead>
-            <tr className="border-b border-gray-200/60">
-              <th className="py-2 px-3 text-left text-xs font-semibold text-gray-500 uppercase">Invoice</th>
-              <th className="py-2 px-3 text-left text-xs font-semibold text-gray-500 uppercase">Type</th>
-              <th className="py-2 px-3 text-left text-xs font-semibold text-gray-500 uppercase">Sender</th>
-              <th className="py-2 px-3 text-left text-xs font-semibold text-gray-500 uppercase">Details</th>
-              <th className="py-2 px-3 text-left text-xs font-semibold text-gray-500 uppercase">Route</th>
-              <th className="py-2 px-3 text-left text-xs font-semibold text-gray-500 uppercase">Amount</th>
-              <th className="py-2 px-3 text-left text-xs font-semibold text-gray-500 uppercase">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {bookings.map((b) => (
-              <DesktopBookingRow key={b.id} booking={b} action={action} />
-            ))}
-          </tbody>
-        </table>
-
-        {/* Mobile View: Rendered as card list */}
-        <div className="lg:hidden">
-            {bookings.map((b) => (
-              <MobileBookingCard key={b.id} booking={b} action={action} />
-            ))}
-        </div>
-      </div>
+      {bookings.map((b) => <BookingRow key={b.id} b={b} action={action} isAdmin={isAdmin} onTrash={onTrash} />)}
     </div>
   );
 }
 
-// ── Stop Card (one card per stop) ──────────────────────
-
-function StopCard({
-  stop,
-  stopIndex,
-  totalStops,
-}: {
-  stop: StopManifest;
-  stopIndex: number;
-  totalStops: number;
-}) {
-  const [isExpanded, setIsExpanded] = useState(true);
-  const isFirst = stopIndex === 0;
-  const isLast = stopIndex === totalStops - 1;
-
-  let stopLabel = `Stop ${stop.stopOrder}`;
-  if (isFirst) stopLabel = "🟢 DEPARTURE";
-  else if (isLast) stopLabel = "🔴 FINAL STOP";
-  else stopLabel = `⬤ Stop ${stop.stopOrder}`;
-
-  const hasActivity = stop.counts.loading > 0 || stop.counts.unloading > 0 || stop.counts.stayingOnBoard > 0;
-
-  return (
-    <div className="mb-4">
-      {/* Stop Header */}
-      <div
-        className="bg-white rounded-xl shadow-sm border border-gray-200 cursor-pointer hover:shadow-md transition-all sm:overflow-hidden"
-        onClick={() => setIsExpanded(!isExpanded)}
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between px-4 sm:px-5 py-4 gap-4">
-          <div className="flex items-center gap-4">
-            <div className="flex flex-col items-center min-w-[70px]">
-              <span className="text-[10px] sm:text-lg font-bold whitespace-nowrap">{stopLabel}</span>
-              <span className="text-xl sm:text-2xl font-black text-[#296341]">
-                {stop.location.code}
-              </span>
-              <span className="text-[10px] sm:text-xs text-gray-500 hidden sm:block">{stop.location.name}</span>
-            </div>
-            <div className="flex flex-col gap-1 ml-2 sm:ml-4">
-              {(stop.arrivalTime || stop.departureTime) && (
-                <div className="flex flex-wrap gap-x-3 gap-y-1">
-                  {stop.arrivalTime && (
-                    <span className="text-xs sm:text-sm text-gray-600 flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Arrive:</span> {stop.arrivalTime}
-                    </span>
-                  )}
-                  {stop.departureTime && (
-                    <span className="text-xs sm:text-sm text-gray-600 flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Depart:</span> {stop.departureTime}
-                    </span>
-                  )}
-                </div>
-              )}
-              {stop.activities && stop.activities.length > 0 && (
-                <span className="text-[10px] sm:text-xs text-gray-400">
-                  {stop.activities.join(" • ")}
-                </span>
-              )}
-            </div>
-          </div>
-          <div className="flex items-center justify-between sm:justify-start gap-2 sm:gap-6 border-t sm:border-t-0 pt-3 sm:pt-0">
-            {/* Quick count badges */}
-            <div className="flex flex-wrap gap-2">
-                {stop.counts.loading > 0 && (
-                <div className="flex items-center gap-1 bg-emerald-100 text-emerald-800 px-2 sm:px-3 py-1 rounded-full text-[10px] sm:text-sm font-bold">
-                    <ArrowDown className="w-3 h-3 sm:w-4 h-4" /> {stop.counts.loading}
-                </div>
-                )}
-                {stop.counts.unloading > 0 && (
-                <div className="flex items-center gap-1 bg-amber-100 text-amber-800 px-2 sm:px-3 py-1 rounded-full text-[10px] sm:text-sm font-bold">
-                    <ArrowUp className="w-3 h-3 sm:w-4 h-4" /> {stop.counts.unloading}
-                </div>
-                )}
-                {stop.counts.stayingOnBoard > 0 && (
-                <div className="flex items-center gap-1 bg-blue-100 text-blue-800 px-2 sm:px-3 py-1 rounded-full text-[10px] sm:text-sm font-bold">
-                    <Ship className="w-3 h-3 sm:w-4 h-4" /> {stop.counts.stayingOnBoard}
-                </div>
-                )}
-            </div>
-            
-            {!hasActivity && (
-              <span className="text-[10px] sm:text-sm text-gray-400 italic">No activity</span>
-            )}
-            <ChevronDown
-              className={`w-5 h-5 sm:w-6 h-6 text-gray-400 transition-transform ${isExpanded ? "rotate-180" : ""
-                }`}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Expanded: booking tables */}
-      {isExpanded && hasActivity && (
-        <div className="mt-2 ml-4 sm:ml-6 space-y-2">
-          <StopSection
-            title="LOAD"
-            icon={<ArrowDown className="w-4 h-4 text-emerald-600" />}
-            bookings={stop.load}
-            action="load"
-            colorClass={STOP_SECTION_COLORS.load}
-          />
-          <StopSection
-            title="UNLOAD"
-            icon={<ArrowUp className="w-4 h-4 text-amber-600" />}
-            bookings={stop.unload}
-            action="unload"
-            colorClass={STOP_SECTION_COLORS.unload}
-          />
-          <StopSection
-            title="STAYS ON BOARD"
-            icon={<Ship className="w-4 h-4 text-blue-500" />}
-            bookings={stop.staysOnBoard}
-            action="stays"
-            colorClass={STOP_SECTION_COLORS.stays}
-          />
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ── Voyage Detail Modal ────────────────────────────────
-
-function VoyageDetailView({
-  voyageId,
-  onClose,
-}: {
-  voyageId: string;
-  onClose: () => void;
-}) {
+function VoyageDetailModal({ voyageId, onClose, isAdmin }: { voyageId: string; onClose: () => void; isAdmin: boolean }) {
   const { apiFetch } = useAuth();
   const [detail, setDetail] = useState<VoyageDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  useEffect(() => {
-    async function fetchDetail() {
-      setIsLoading(true);
-      try {
-        const res = await apiFetch(`/api/manifest/voyages/${voyageId}`);
-        if (res.ok) {
-          const data = await res.json();
-          setDetail(data);
-        } else {
-          toast.error("Failed to load voyage details");
-        }
-      } catch (err) {
-        console.error("Error fetching voyage detail:", err);
-        toast.error("Failed to load voyage details");
-      } finally {
-        setIsLoading(false);
-      }
-    }
-    fetchDetail();
+  const loadDetail = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const res = await apiFetch(`/api/manifest/voyages/${voyageId}`);
+      if (res.ok) setDetail(await res.json());
+      else toast.error("Failed to load manifest");
+    } catch { toast.error("Failed to load manifest"); }
+    finally { setIsLoading(false); }
   }, [voyageId, apiFetch]);
+
+  useEffect(() => { loadDetail(); }, [loadDetail]);
+
+  const handleTrash = async (manifestItemId: string) => {
+    if (!confirm("Move this item to trash?")) return;
+    const res = await apiFetch(`/api/manifest/${manifestItemId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: "TRASHED" }),
+    });
+    if (res.ok) { toast.success("Moved to trash"); loadDetail(); }
+    else toast.error("Failed");
+  };
 
   const handlePrint = () => {
     if (!detail) return;
-    const { voyage, stops, summary } = detail;
-    const formattedDate = new Date(voyage.date).toLocaleDateString("en-GB", {
-      weekday: "long", day: "2-digit", month: "long", year: "numeric",
-    });
-    const routeStr = stops.map((s) => s.location.code).join(" → ");
-
-    const buildStopRows = (bookings: StopBooking[], action: string) => {
-      if (!bookings.length) return "";
-      const actionLabel = action === "load" ? "⬇ LOAD" : action === "unload" ? "⬆ UNLOAD" : "— STAYS ON BOARD";
-      const bgColor = action === "load" ? "#d1fae5" : action === "unload" ? "#fef3c7" : "#dbeafe";
-      return `
-        <tr><td colspan="7" style="background:${bgColor};font-weight:bold;padding:6px 8px;font-size:12px;">${actionLabel} (${bookings.length})</td></tr>
-        ${bookings.map((b) => {
-          const sender = b.user ? `${b.user.firstName} ${b.user.lastName}` : b.contactName || b.name || "—";
-          return `
-            <tr>
-              <td>${b.invoiceNo || "—"}</td>
-              <td>${b.bookingType}</td>
-              <td>${sender}</td>
-              <td>${b.itemSummary}</td>
-              <td>${b.fromLocation} → ${b.toLocation}</td>
-              <td>$${b.totalAmount.toFixed(2)}</td>
-              <td><span class="${b.paymentStatus === "PAID" ? "paid" : "unpaid"}">${b.paymentStatus}</span></td>
-            </tr>`;
-        }).join("")}`;
-    };
-
-    const stopsHtml = stops.map((stop, idx) => {
-      const isFirst = idx === 0;
-      const isLast = idx === stops.length - 1;
-      const label = isFirst ? "DEPARTURE" : isLast ? "FINAL STOP" : `Stop ${stop.stopOrder}`;
-      const hasActivity = stop.load.length + stop.unload.length + stop.staysOnBoard.length > 0;
-      return `
-        <h2>${label}: ${stop.location.code} — ${stop.location.name}
-          ${stop.arrivalTime ? `<span style="font-size:12px;font-weight:normal"> | Arrive: ${stop.arrivalTime}</span>` : ""}
-          ${stop.departureTime ? `<span style="font-size:12px;font-weight:normal"> | Depart: ${stop.departureTime}</span>` : ""}
-        </h2>
-        ${!hasActivity ? `<p style="color:#999;font-style:italic;margin-bottom:12px;">No activity at this stop</p>` : `
-        <table>
-          <thead>
-            <tr>
-              <th>Invoice</th><th>Type</th><th>Sender</th><th>Details</th><th>Route</th><th>Amount</th><th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${buildStopRows(stop.load, "load")}
-            ${buildStopRows(stop.unload, "unload")}
-            ${buildStopRows(stop.staysOnBoard, "stays")}
-          </tbody>
-        </table>`}`;
-    }).join("");
-
-    const html = `<!DOCTYPE html>
-<html>
-<head>
-  <title>Manifest — Voyage #${voyage.voyageNo}</title>
-  <style>
-    body { font-family: Arial, sans-serif; margin: 20px; color: #333; font-size: 13px; }
-    h1 { font-size: 22px; margin-bottom: 2px; color: #296341; }
-    h2 { font-size: 15px; margin: 18px 0 6px; color: #296341; border-bottom: 2px solid #296341; padding-bottom: 4px; }
-    .meta { color: #666; font-size: 12px; margin-bottom: 16px; }
-    .summary { display: flex; gap: 32px; background: #f0f7f3; border: 1px solid #296341; padding: 12px 16px; margin-bottom: 20px; flex-wrap: wrap; }
-    .summary-item { text-align: center; }
-    .summary-label { font-size: 10px; color: #666; text-transform: uppercase; letter-spacing: 1px; }
-    .summary-value { font-size: 20px; font-weight: bold; }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 11px; }
-    th, td { border: 1px solid #ccc; padding: 5px 7px; text-align: left; }
-    th { background: #e8f4ee; font-weight: bold; color: #296341; }
-    tr:nth-child(even) td { background: #fafafa; }
-    .paid { background: #d4edda; color: #155724; padding: 1px 6px; border-radius: 3px; font-weight: bold; font-size: 10px; }
-    .unpaid { background: #f8d7da; color: #721c24; padding: 1px 6px; border-radius: 3px; font-weight: bold; font-size: 10px; }
-    @media print { body { margin: 10px; } }
-  </style>
-</head>
-<body>
-  <h1>FREIGHT MANIFEST — Voyage #${voyage.voyageNo}</h1>
-  <div class="meta">${voyage.shipName} &nbsp;|&nbsp; ${formattedDate} &nbsp;|&nbsp; Route: ${routeStr}</div>
-  <div class="summary">
-    <div class="summary-item"><div class="summary-label">Total Bookings</div><div class="summary-value">${summary.totalBookings}</div></div>
-    <div class="summary-item"><div class="summary-label">Cargo</div><div class="summary-value">${summary.totalCargo}</div></div>
-    <div class="summary-item"><div class="summary-label">Passengers</div><div class="summary-value">${summary.totalPassengers}</div></div>
-    <div class="summary-item"><div class="summary-label">Total Revenue</div><div class="summary-value">$${summary.totalAmount.toFixed(2)}</div></div>
-    <div class="summary-item"><div class="summary-label" style="color:green;">Paid</div><div class="summary-value" style="color:green;">$${summary.paidAmount.toFixed(2)}</div></div>
-    <div class="summary-item"><div class="summary-label" style="color:red;">Unpaid</div><div class="summary-value" style="color:red;">$${summary.unpaidAmount.toFixed(2)}</div></div>
-  </div>
-  ${stopsHtml}
-  <div style="margin-top:32px;font-size:10px;color:#999;text-align:right;">Dean's Shipping Ltd — Confidential — Printed ${new Date().toLocaleString()}</div>
-  <script>window.onload = function(){ window.print(); }<\/script>
-</body>
-</html>`;
-
-    const printWindow = window.open("", "_blank");
-    if (!printWindow) { toast.error("Allow popups to print"); return; }
-    printWindow.document.write(html);
-    printWindow.document.close();
+    const { voyage, stops } = detail;
+    const date = new Date(voyage.date).toLocaleDateString("en-GB", { weekday: "long", day: "2-digit", month: "long", year: "numeric" });
+    const route = stops.map((s) => s.location.code).join(" → ");
+    const html = `<!DOCTYPE html><html><head><title>Manifest #${voyage.voyageNo}</title>
+    <style>body{font-family:Arial,sans-serif;margin:20px;color:#333;font-size:12px}
+    h1{color:#296341;font-size:20px}h2{color:#296341;font-size:14px;border-bottom:2px solid #296341;padding-bottom:4px;margin-top:16px}
+    table{width:100%;border-collapse:collapse;margin:8px 0}th,td{border:1px solid #ccc;padding:4px 8px;text-align:left}
+    th{background:#e8f4ee;font-weight:bold}.paid{color:green;font-weight:bold}.unpaid{color:red;font-weight:bold}
+    @media print{body{margin:10px}}</style></head><body>
+    <h1>MANIFEST — Voyage #${voyage.voyageNo}</h1>
+    <p>${voyage.shipName} | ${date} | Route: ${route}</p>
+    ${stops.map((stop) => `
+      <h2>${stop.location.code} — ${stop.location.name}
+        ${stop.arrivalTime ? ` | Arrive: ${stop.arrivalTime}` : ""}
+        ${stop.departureTime ? ` | Depart: ${stop.departureTime}` : ""}
+      </h2>
+      ${[...stop.load.map(b=>({...b,_a:"LOAD"})),...stop.unload.map(b=>({...b,_a:"UNLOAD"})),...stop.staysOnBoard.map(b=>({...b,_a:"ON BOARD"}))]
+        .map(b=>`<table><tr><th>Action</th><th>Invoice</th><th>Type</th><th>Name</th><th>Details</th><th>Amount</th><th>Payment</th></tr>
+        <tr><td>${(b as any)._a}</td><td>${b.invoiceNo||"—"}</td><td>${b.bookingType}</td>
+        <td>${b.user?`${b.user.firstName} ${b.user.lastName}`:b.contactName||b.name||"—"}</td>
+        <td>${b.itemSummary}</td><td>$${b.totalAmount.toFixed(2)}</td>
+        <td class="${b.paymentStatus==="PAID"?"paid":"unpaid"}">${b.paymentStatus}</td></tr></table>`).join("")}`).join("")}
+    <script>window.onload=function(){window.print()}<\/script></body></html>`;
+    const w = window.open("", "_blank");
+    if (!w) { toast.error("Allow popups to print"); return; }
+    w.document.write(html); w.document.close();
   };
 
-  if (isLoading) {
-    return (
-      <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
-        <div className="bg-white rounded-2xl p-12">
-          <Loader2 className="w-12 h-12 animate-spin text-[#296341]" />
-        </div>
-      </div>
-    );
-  }
-
-  if (!detail) return null;
-
-  const { voyage, stops, summary } = detail;
-  const formattedDate = new Date(voyage.date).toLocaleDateString("en-GB", {
-    weekday: "long",
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  });
-
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-start justify-center z-50 overflow-y-auto py-8">
-      <div className="bg-gray-50 rounded-2xl shadow-2xl w-full max-w-[1200px] mx-4">
+    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-start justify-center z-50 overflow-y-auto py-4 px-4">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[900px] my-4">
         {/* Header */}
-        <div className="bg-[#296341] text-white rounded-t-2xl px-8 py-6 flex items-center justify-between">
+        <div className="bg-[#296341] text-white rounded-t-2xl px-6 py-5 flex items-center justify-between">
           <div>
-            <h2 className="text-3xl font-black tracking-wide">
-              MANIFEST — Voyage #{voyage.voyageNo}
-            </h2>
-            <p className="text-white/80 mt-1 flex items-center gap-3">
-              <Ship className="w-5 h-5" /> {voyage.shipName} &nbsp;|&nbsp;
-              <Calendar className="w-5 h-5" /> {formattedDate}
-            </p>
-            {/* Route visualization */}
-            <div className="flex items-center gap-2 mt-3 flex-wrap">
-              {stops.map((s, i) => (
-                <span key={i} className="flex items-center gap-1 text-sm">
-                  <span className="font-bold text-white">{s.location.code}</span>
-                  {i < stops.length - 1 && (
-                    <span className="text-white/50 mx-1">→</span>
-                  )}
-                </span>
-              ))}
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              onClick={handlePrint}
-              className="bg-white/20 hover:bg-white/30 text-white px-5 py-2.5 rounded-xl font-bold flex items-center gap-2 transition-colors"
-            >
-              <Printer className="w-5 h-5" /> Print Manifest
-            </button>
-            <button
-              onClick={onClose}
-              className="bg-white/20 hover:bg-white/30 text-white p-2.5 rounded-xl transition-colors"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Summary Bar */}
-        <div className="bg-white border-b px-4 sm:px-8 py-5 flex flex-wrap gap-x-6 gap-y-4 sm:gap-8 justify-center sm:justify-start">
-          <div className="text-center min-w-[80px]">
-            <p className="text-[10px] text-gray-400 font-bold uppercase tracking-tight">Total Bookings</p>
-            <p className="text-xl sm:text-2xl font-black text-gray-800">{summary.totalBookings}</p>
-          </div>
-          <div className="text-center min-w-[60px]">
-            <p className="text-[10px] text-gray-400 font-bold uppercase tracking-tight">Cargo</p>
-            <p className="text-xl sm:text-2xl font-black text-indigo-600">{summary.totalCargo}</p>
-          </div>
-          <div className="text-center min-w-[80px]">
-            <p className="text-[10px] text-gray-400 font-bold uppercase tracking-tight">Passengers</p>
-            <p className="text-xl sm:text-2xl font-black text-purple-600">{summary.totalPassengers}</p>
-          </div>
-          <div className="hidden sm:block h-12 w-px bg-gray-200" />
-          <div className="text-center min-w-[100px]">
-            <p className="text-[10px] text-gray-400 font-bold uppercase tracking-tight">Total Revenue</p>
-            <p className="text-xl sm:text-2xl font-black text-gray-800">${summary.totalAmount.toFixed(0)}</p>
-          </div>
-          <div className="text-center min-w-[80px]">
-            <p className="text-[10px] text-green-500 font-bold uppercase tracking-tight">Paid</p>
-            <p className="text-xl sm:text-2xl font-black text-green-600">${summary.paidAmount.toFixed(0)}</p>
-          </div>
-          <div className="text-center min-w-[80px]">
-            <p className="text-[10px] text-red-400 font-bold uppercase tracking-tight">Unpaid</p>
-            <p className="text-xl sm:text-2xl font-black text-red-600">${summary.unpaidAmount.toFixed(0)}</p>
-          </div>
-          {summary.cargo.dry > 0 && (
-            <div className="text-center min-w-[40px]">
-              <p className="text-[10px] text-gray-400 font-bold uppercase tracking-tight">Dry</p>
-              <p className="text-lg font-black">{summary.cargo.dry}</p>
-            </div>
-          )}
-          {summary.cargo.frozen > 0 && (
-            <div className="text-center min-w-[40px]">
-              <p className="text-[10px] text-gray-400 font-bold uppercase tracking-tight">Froze</p>
-              <p className="text-lg font-black">{summary.cargo.frozen}</p>
-            </div>
-          )}
-          {summary.cargo.cooler > 0 && (
-            <div className="text-center min-w-[40px]">
-              <p className="text-[10px] text-gray-400 font-bold uppercase tracking-tight">Cool</p>
-              <p className="text-lg font-black">{summary.cargo.cooler}</p>
-            </div>
-          )}
-        </div>
-
-        {/* Stop-by-Stop Manifest */}
-        <div className="px-4 sm:px-8 py-6 space-y-2">
-          {/* Print-only header (hidden on screen) */}
-          <div className="hidden print:block mb-6">
-            <h1 className="text-xl font-bold">MANIFEST — Voyage #{voyage.voyageNo}</h1>
-            <p className="text-sm">{voyage.shipName} | {formattedDate}</p>
-            <p className="text-sm">Route: {stops.map((s) => s.location.code).join(" → ")}</p>
-          </div>
-
-          {stops.length === 0 ? (
-            <div className="text-center py-16 bg-white rounded-xl">
-              <Anchor className="w-16 h-16 mx-auto text-gray-300 mb-4" />
-              <p className="text-gray-500 text-lg">No stops configured for this voyage</p>
-            </div>
-          ) : (
-            stops.map((stop, idx) => (
-              <StopCard
-                key={stop.stopOrder}
-                stop={stop}
-                stopIndex={idx}
-                totalStops={stops.length}
-              />
-            ))
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── Voyage List Item ───────────────────────────────────
-
-function VoyageListCard({
-  voyage,
-  index,
-  onViewManifest,
-}: {
-  voyage: VoyageListItem;
-  index: number;
-  onViewManifest: (id: string) => void;
-}) {
-  const colorClass =
-    index === 0
-      ? VOYAGE_COLORS[0]
-      : VOYAGE_COLORS[(index % (VOYAGE_COLORS.length - 1)) + 1];
-
-  const formattedDate = new Date(voyage.date).toLocaleDateString("en-GB", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  }).replace(/\//g, " / ");
-
-  const routeStr = voyage.stops.length > 0
-    ? voyage.stops.map((s) => s.location.code).join(" → ")
-    : `${voyage.from?.code || "?"} → ${voyage.to?.code || "?"}`;
-
-  return (
-    <div
-      className={`${colorClass} border border-black rounded-xl overflow-hidden mb-4 hover:shadow-lg transition-all active:scale-[0.99]`}
-    >
-      <div className="flex flex-col lg:flex-row items-stretch">
-        {/* Left: Voyage info */}
-        <div className="flex-1 px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center gap-4">
-          <div className="flex items-center gap-4 min-w-[140px]">
-            <Ship className="w-7 h-7 sm:w-8 sm:h-8 text-black/70" />
-            <div>
-              <p className="text-lg sm:text-xl font-black text-black leading-tight uppercase">
-                VOYAGE {voyage.voyageNo}
-              </p>
-              <p className="text-[12px] sm:text-sm text-black/60 font-medium">{voyage.shipName}</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 text-black/80">
-            <Calendar className="w-4 h-4 sm:w-5 sm:h-5" />
-            <span className="text-base sm:text-lg font-bold">{formattedDate}</span>
-          </div>
-          <div className="flex items-center gap-2 text-black/80 flex-1 min-w-0">
-            <MapPin className="w-4 h-4 sm:w-5 sm:h-5 flex-shrink-0" />
-            <span className="text-sm font-bold truncate tracking-tight">{routeStr}</span>
-          </div>
-        </div>
-
-        {/* Right: Summary + button */}
-        <div className="flex items-center justify-between sm:justify-end gap-6 px-4 sm:px-6 py-3 border-t lg:border-t-0 lg:border-l border-black/10 bg-black/5">
-          <div className="flex items-center gap-4 sm:gap-6 text-sm">
-            <div className="text-center">
-              <p className="text-black/50 text-[10px] font-black uppercase tracking-tighter">Bookings</p>
-              <p className="font-black text-black text-base sm:text-lg underline decoration-black/20 underline-offset-4">
-                {voyage.summary.totalBookings}
-              </p>
-            </div>
-            <div className="text-center">
-              <p className="text-black/50 text-[10px] font-black uppercase tracking-tighter">Revenue</p>
-              <p className="font-black text-black text-base sm:text-lg">
-                ${voyage.summary.totalAmount.toFixed(0)}
-              </p>
-            </div>
-            {voyage.summary.unpaidAmount > 0 && (
-              <div className="text-center">
-                <p className="text-red-900/40 text-[10px] font-black uppercase tracking-tighter">Unpaid</p>
-                <p className="font-black text-red-900 text-base sm:text-lg">
-                  ${voyage.summary.unpaidAmount.toFixed(0)}
+            {detail && (
+              <>
+                <h2 className="text-2xl font-black">Voyage #{detail.voyage.voyageNo}</h2>
+                <p className="text-white/70 text-[13px] mt-0.5">
+                  {detail.voyage.shipName} · {new Date(detail.voyage.date).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}
+                  {" · "}{detail.stops.map((s) => s.location.code).join(" → ")}
                 </p>
-              </div>
+              </>
             )}
           </div>
-          <button
-            onClick={() => onViewManifest(voyage.id)}
-            className="bg-[#132540] hover:bg-[#1e3a63] text-white px-4 sm:px-6 py-3 rounded-xl font-black text-xs sm:text-sm flex items-center gap-2 transition-all shadow-md active:scale-95 uppercase tracking-widest"
-          >
-            <Eye className="w-4 h-4 sm:w-5 sm:h-5" /> <span className="hidden sm:inline">Manifest</span><span className="sm:hidden">View</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button onClick={handlePrint} className="bg-white/15 hover:bg-white/25 text-white px-4 py-2 rounded-xl font-bold text-[13px] flex items-center gap-1.5 transition-colors">
+              <Printer className="w-4 h-4" /> Print
+            </button>
+            <button onClick={onClose} className="bg-white/15 hover:bg-white/25 text-white p-2 rounded-xl transition-colors">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Summary bar */}
+        {detail && (
+          <div className="flex flex-wrap gap-6 px-6 py-4 bg-gray-50 border-b text-center">
+            <div><p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Bookings</p><p className="text-xl font-black text-gray-800">{detail.summary.totalBookings}</p></div>
+            <div><p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Revenue</p><p className="text-xl font-black text-gray-800">${detail.summary.totalAmount?.toFixed(0)}</p></div>
+            <div><p className="text-[10px] text-green-500 font-bold uppercase tracking-wide">Paid</p><p className="text-xl font-black text-green-600">${detail.summary.paidAmount?.toFixed(0)}</p></div>
+            <div><p className="text-[10px] text-red-400 font-bold uppercase tracking-wide">Unpaid</p><p className="text-xl font-black text-red-500">${detail.summary.unpaidAmount?.toFixed(0)}</p></div>
+          </div>
+        )}
+
+        {/* Stops */}
+        <div className="px-4 py-4 space-y-4 max-h-[65vh] overflow-y-auto">
+          {isLoading ? (
+            <div className="flex justify-center py-16"><Loader2 className="w-10 h-10 animate-spin text-[#296341]" /></div>
+          ) : !detail ? null : detail.stops.length === 0 ? (
+            <div className="text-center py-12 text-gray-400">
+              <Anchor className="w-12 h-12 mx-auto mb-3 opacity-30" />
+              <p>No stops configured</p>
+            </div>
+          ) : (
+            detail.stops.map((stop, idx) => {
+              const isFirst = idx === 0, isLast = idx === detail.stops.length - 1;
+              const label = isFirst ? "Departure" : isLast ? "Final Stop" : `Stop ${stop.stopOrder}`;
+              const total = stop.load.length + stop.unload.length + stop.staysOnBoard.length;
+              return (
+                <div key={stop.stopOrder} className="border border-gray-100 rounded-xl overflow-hidden">
+                  <div className="bg-gray-50 px-4 py-3 flex items-center gap-3 border-b border-gray-100">
+                    <div className="w-7 h-7 bg-[#296341] rounded-full flex items-center justify-center flex-shrink-0">
+                      <span className="text-white text-[11px] font-black">{stop.stopOrder}</span>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <span className="font-black text-gray-900">{stop.location.code}</span>
+                      <span className="text-gray-400 mx-1">·</span>
+                      <span className="text-[13px] text-gray-600">{stop.location.name}</span>
+                      <span className="ml-2 text-[11px] font-bold text-gray-400 uppercase">{label}</span>
+                    </div>
+                    <div className="flex items-center gap-3 text-[12px] text-gray-400">
+                      {stop.arrivalTime && <span>Arr {stop.arrivalTime}</span>}
+                      {stop.departureTime && <span>Dep {stop.departureTime}</span>}
+                      <span className="font-bold text-gray-600">{total} items</span>
+                    </div>
+                  </div>
+                  <div className="py-1">
+                    {total === 0 ? (
+                      <p className="text-center py-4 text-[12px] text-gray-400 italic">No activity</p>
+                    ) : (
+                      <>
+                        <StopSection title="Loading" icon={<ArrowDown className="w-3.5 h-3.5 text-emerald-500" />} bookings={stop.load} action="load" isAdmin={isAdmin} onTrash={handleTrash} />
+                        <StopSection title="Unloading" icon={<ArrowUp className="w-3.5 h-3.5 text-amber-500" />} bookings={stop.unload} action="unload" isAdmin={isAdmin} onTrash={handleTrash} />
+                        <StopSection title="Stays On Board" icon={<Minus className="w-3.5 h-3.5 text-blue-400" />} bookings={stop.staysOnBoard} action="stays" />
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-// ── Main Page ──────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────
+// TRASH TAB
+// ─────────────────────────────────────────────────────────────
+
+function TrashTab({ apiFetch }: { apiFetch: any }) {
+  const [items, setItems] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const load = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const res = await apiFetch("/api/manifest/trash");
+      if (res.ok) { const d = await res.json(); setItems(d.items ?? []); }
+    } finally { setIsLoading(false); }
+  }, [apiFetch]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const restore = async (id: string) => {
+    const res = await apiFetch(`/api/manifest/${id}`, { method: "PATCH", body: JSON.stringify({ status: "UNLOADED" }) });
+    if (res.ok) { toast.success("Restored"); load(); }
+    else toast.error("Failed to restore");
+  };
+
+  if (isLoading) return <div className="flex justify-center py-20"><Loader2 className="w-10 h-10 animate-spin text-red-400" /></div>;
+
+  if (items.length === 0) return (
+    <div className="text-center py-20 bg-red-50 rounded-2xl border border-red-100">
+      <p className="text-4xl mb-3">🗑</p>
+      <p className="text-lg font-bold text-gray-600">Trash is empty</p>
+      <p className="text-[13px] text-gray-400 mt-1">Items moved to trash appear here</p>
+    </div>
+  );
+
+  return (
+    <div className="space-y-2">
+      <p className="text-[13px] text-gray-400 mb-4">{items.length} item{items.length !== 1 ? "s" : ""} — stored in database, hidden from manifests</p>
+      {items.map((item: any) => (
+        <div key={item.id} className="bg-white border border-red-100 rounded-xl p-4 flex items-center justify-between gap-4">
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 mb-1">
+              <span className="text-[11px] font-black bg-red-50 text-red-500 px-2 py-0.5 rounded-full">TRASHED</span>
+              <span className="font-bold text-gray-800">{item.invoiceNo}</span>
+              {item.voyage && <span className="text-[12px] text-gray-400">Voyage #{item.voyage.voyageNo}</span>}
+            </div>
+            <p className="text-[13px] text-gray-600">{item.senderName} → {item.receiverName || "—"}</p>
+            <p className="text-[12px] text-gray-400 truncate">{item.itemDetails}</p>
+            {item.trashedAt && <p className="text-[11px] text-gray-300 mt-1">Trashed {new Date(item.trashedAt).toLocaleDateString("en-GB")}</p>}
+          </div>
+          <button onClick={() => restore(item.id)} className="flex-shrink-0 bg-green-50 hover:bg-green-100 text-green-700 border border-green-200 px-4 py-2 rounded-lg font-bold text-[13px] flex items-center gap-1.5 transition-colors">
+            <RotateCcw className="w-3.5 h-3.5" /> Restore
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// MAIN PAGE
+// ─────────────────────────────────────────────────────────────
+
+const DEFAULT_FILTERS = { search: "", week: "", dateFrom: "", dateTo: "", location: "", cargoType: "", status: "" };
 
 export default function ManifestPage() {
   const { apiFetch, user } = useAuth();
-  const [isLoading, setIsLoading] = useState(true);
-  const [voyages, setVoyages] = useState<VoyageListItem[]>([]);
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(true);
-  const [selectedVoyageId, setSelectedVoyageId] = useState<string | null>(null);
+  const isAdmin = user?.role === "ADMIN";
 
-  const fetchVoyages = async (pageNum = 1, append = false) => {
-    if (pageNum === 1) setIsLoading(true);
+  const [activeTab, setActiveTab] = useState<"voyages" | "trash">("voyages");
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const [voyages, setVoyages] = useState<VoyageListItem[]>([]);
+  const [locations, setLocations] = useState<LocationOption[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [expandedVoyageId, setExpandedVoyageId] = useState<string | null>(null);
+
+  const updateFilter = (key: string, value: string) => {
+    setFilters((prev) => ({ ...prev, [key]: value }));
+    setPage(1);
+  };
+
+  const fetchVoyages = useCallback(async (p = 1) => {
+    setIsLoading(true);
     try {
-      const res = await apiFetch(
-        `/api/manifest/voyages?page=${pageNum}&limit=10`
-      );
+      const params = new URLSearchParams({ page: String(p), limit: "20" });
+      Object.entries(filters).forEach(([k, v]) => { if (v) params.set(k, v); });
+      const res = await apiFetch(`/api/manifest/voyages?${params}`);
       if (res.ok) {
         const data = await res.json();
-        const newVoyages = data.voyages || [];
-
-        if (append) {
-          setVoyages((prev) => {
-            const existingIds = new Set(prev.map((v: VoyageListItem) => v.id));
-            const unique = newVoyages.filter((v: VoyageListItem) => !existingIds.has(v.id));
-            return [...prev, ...unique];
-          });
-        } else {
-          // Deduplicate initial load too
-          const seen = new Set<string>();
-          const unique = newVoyages.filter((v: VoyageListItem) => {
-            if (seen.has(v.id)) return false;
-            seen.add(v.id);
-            return true;
-          });
-          setVoyages(unique);
-        }
-
-        setHasMore(newVoyages.length === 10);
-        setPage(pageNum);
+        setVoyages(data.voyages ?? []);
+        setLocations(data.locations ?? []);
+        setTotalPages(data.pagination?.totalPages ?? 1);
+        setTotal(data.pagination?.total ?? 0);
+        setPage(p);
       } else {
         toast.error("Failed to load voyages");
       }
-    } catch (error) {
-      console.error("Error fetching voyages:", error);
-      toast.error("Failed to load voyages");
-    } finally {
-      setIsLoading(false);
-    }
-  };
+    } catch { toast.error("Failed to load voyages"); }
+    finally { setIsLoading(false); }
+  }, [apiFetch, filters]);
 
-  useEffect(() => {
-    fetchVoyages();
-  }, []);
+  useEffect(() => { if (activeTab === "voyages") fetchVoyages(1); }, [filters, activeTab]);
 
   return (
-    <div className="min-h-screen bg-white">
-      {/* Hero Header */}
-      <header className="relative">
-        <div className="h-[350px] md:h-[450px] w-full overflow-hidden rounded-b-[50px]">
-          <img
-            src={imgRectangle2.src}
-            alt="Containers"
-            className="w-full h-full object-cover"
-          />
-        </div>
-
-        {/* Logo */}
-        <div className="absolute top-4 left-1/2 -translate-x-1/2">
-          <img
-            src={imgRectangle228.src}
-            alt="Dean's Shipping Ltd."
-            className="h-24 md:h-32 object-contain"
-          />
-        </div>
-
-        {/* Role & Name */}
-        <div className="absolute bottom-16 left-1/2 -translate-x-1/2 text-center text-white">
-          <h1 className="text-3xl md:text-4xl font-semibold mb-2">
-            FREIGHT MANIFEST
-          </h1>
-          <p className="text-xl md:text-2xl font-medium">
-            {user
-              ? `${user.firstName} ${user.lastName}`
-              : "Staff Member"}
-          </p>
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <div className="bg-white min-h-[600px] py-6 px-4 md:px-8">
-        <div className="max-w-[1200px] mx-auto">
-          {isLoading ? (
-            <div className="flex items-center justify-center py-20">
-              <Loader2 className="w-12 h-12 animate-spin text-[#296341]" />
+    <div className="min-h-screen bg-[#f8faf9]">
+      {/* Page Header */}
+      <div className="bg-[#132540] px-6 py-8 mb-6">
+        <div className="max-w-[1100px] mx-auto flex items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center">
+              <Ship className="w-6 h-6 text-white" />
             </div>
-          ) : voyages.length === 0 ? (
-            <div className="text-center py-20 bg-gray-100 rounded-xl">
-              <Ship className="w-16 h-16 mx-auto mb-4 text-gray-400" />
-              <p className="text-xl text-gray-700">No voyages found</p>
-              <p className="text-gray-500 mt-2">
-                Create voyages from the Schedule Management page
-              </p>
+            <div>
+              <h1 className="text-2xl font-black text-white tracking-tight">Freight Manifest</h1>
+              <p className="text-white/50 text-[13px]">{user?.firstName} {user?.lastName}</p>
             </div>
-          ) : (
-            <>
-              {voyages.map((voyage, index) => (
-                <VoyageListCard
-                  key={`${voyage.id}-${index}`}
-                  voyage={voyage}
-                  index={index}
-                  onViewManifest={(id) => setSelectedVoyageId(id)}
-                />
-              ))}
-
-              {/* Load More */}
-              {hasMore && (
-                <button
-                  onClick={() => fetchVoyages(page + 1, true)}
-                  className="text-xl font-medium text-[#296341] hover:text-[#1e4c30] transition-colors mt-4"
-                >
-                  Load More ......
-                </button>
-              )}
-            </>
-          )}
+          </div>
+          {/* Tabs */}
+          <div className="flex items-center gap-1 bg-white/10 rounded-xl p-1">
+            <button
+              onClick={() => setActiveTab("voyages")}
+              className={`px-4 py-2 rounded-lg font-bold text-[13px] transition-colors ${activeTab === "voyages" ? "bg-white text-[#132540]" : "text-white/70 hover:text-white"}`}
+            >
+              Voyages
+            </button>
+            {isAdmin && (
+              <button
+                onClick={() => setActiveTab("trash")}
+                className={`px-4 py-2 rounded-lg font-bold text-[13px] transition-colors ${activeTab === "trash" ? "bg-red-500 text-white" : "text-white/70 hover:text-white"}`}
+              >
+                🗑 Trash
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Detail Modal */}
-      {selectedVoyageId && (
-        <VoyageDetailView
-          voyageId={selectedVoyageId}
-          onClose={() => setSelectedVoyageId(null)}
-        />
-      )}
+      <div className="max-w-[1100px] mx-auto px-4 sm:px-6">
+        {activeTab === "trash" && isAdmin ? (
+          <TrashTab apiFetch={apiFetch} />
+        ) : (
+          <>
+            {/* Filters */}
+            <FilterBar filters={filters} onChange={updateFilter} locations={locations} />
+
+            {/* Results count */}
+            {!isLoading && (
+              <p className="text-[13px] text-gray-400 font-medium mb-3">
+                {total} voyage{total !== 1 ? "s" : ""} found
+              </p>
+            )}
+
+            {/* Voyage list */}
+            {isLoading ? (
+              <div className="flex justify-center py-20">
+                <Loader2 className="w-10 h-10 animate-spin text-[#296341]" />
+              </div>
+            ) : voyages.length === 0 ? (
+              <div className="text-center py-20 bg-white rounded-2xl border border-gray-100">
+                <Ship className="w-14 h-14 mx-auto mb-4 text-gray-200" />
+                <p className="text-lg font-bold text-gray-600">No voyages found</p>
+                <p className="text-[13px] text-gray-400 mt-1">Try adjusting your filters</p>
+                <button
+                  onClick={() => setFilters(DEFAULT_FILTERS)}
+                  className="mt-4 px-4 py-2 bg-[#296341] text-white rounded-xl font-bold text-[13px] hover:bg-[#1e4d31] transition-colors"
+                >
+                  Clear filters
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {voyages.map((v) => (
+                  <VoyageCard
+                    key={v.id}
+                    voyage={v}
+                    isExpanded={expandedVoyageId === v.id}
+                    onToggle={() => setExpandedVoyageId(expandedVoyageId === v.id ? null : v.id)}
+                    isAdmin={isAdmin}
+                    apiFetch={apiFetch}
+                  />
+                ))}
+              </div>
+            )}
+
+            {/* Pagination */}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-center gap-3 mt-8">
+                <button
+                  onClick={() => fetchVoyages(page - 1)}
+                  disabled={page <= 1 || isLoading}
+                  className="px-4 py-2 bg-white border border-gray-200 rounded-xl font-bold text-[13px] disabled:opacity-30 hover:border-[#296341] transition-colors"
+                >
+                  ← Prev
+                </button>
+                <span className="text-[13px] font-bold text-gray-500">Page {page} of {totalPages}</span>
+                <button
+                  onClick={() => fetchVoyages(page + 1)}
+                  disabled={page >= totalPages || isLoading}
+                  className="px-4 py-2 bg-white border border-gray-200 rounded-xl font-bold text-[13px] disabled:opacity-30 hover:border-[#296341] transition-colors"
+                >
+                  Next →
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+
     </div>
   );
 }
