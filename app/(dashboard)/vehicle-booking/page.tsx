@@ -61,7 +61,7 @@ interface UploadedImage {
 
 function VehicleBookingContent() {
   const { apiFetch, user, token } = useAuth();
-  const { isOnline, queueRequest } = useOfflineContext();
+  const { isOnline, queueRequest, cachedLocations, cachedVoyages } = useOfflineContext();
   const [offlineModal, setOfflineModal] = useState<{ open: boolean; invoiceNo: string; name: string }>({ open: false, invoiceNo: '', name: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -117,6 +117,15 @@ function VehicleBookingContent() {
 
   // ── Fetch locations (with offline fallback) ─────────
   useEffect(() => {
+    // Use context cache immediately if offline
+    if (!isOnline && cachedLocations?.length) {
+      setLocations(cachedLocations);
+      setFromLocation(cachedLocations[0].code);
+      if (cachedLocations.length > 1) setToLocation(cachedLocations[1].code);
+      setIsLoadingLocations(false);
+      return;
+    }
+
     async function fetchLocations() {
       setIsLoadingLocations(true);
       try {
@@ -131,7 +140,7 @@ function VehicleBookingContent() {
           setIsLoadingLocations(false);
           return;
         }
-      } catch (err) { /* Network failed — try cache */ }
+      } catch (err) { /* Network failed — try IndexedDB cache */ }
       // ── OFFLINE FALLBACK ─────────────────────────────
       try {
         const cached = await cacheGet<{ data: CachedLocation[]; cachedAt: number }>('locations');
@@ -144,10 +153,17 @@ function VehicleBookingContent() {
       finally { setIsLoadingLocations(false); }
     }
     fetchLocations();
-  }, [apiFetch]);
+  }, [apiFetch, isOnline, cachedLocations]);
 
   // ── Fetch upcoming voyages (with offline fallback) ──
   useEffect(() => {
+    // Use context cache immediately if offline
+    if (!isOnline && cachedVoyages?.length) {
+      setUpcomingVoyages(cachedVoyages as any);
+      setIsLoadingVoyages(false);
+      return;
+    }
+
     async function fetchVoyages() {
       setIsLoadingVoyages(true);
       try {
@@ -155,9 +171,10 @@ function VehicleBookingContent() {
         if (res.ok) {
           const data = await res.json();
           setUpcomingVoyages(data.voyages || []);
+          setIsLoadingVoyages(false);
           return;
         }
-      } catch (err) { /* Network failed — try cache */ }
+      } catch (err) { /* Network failed — try IndexedDB cache */ }
       // ── OFFLINE FALLBACK ─────────────────────────────
       try {
         const cached = await cacheGet<{ data: CachedVoyage[]; cachedAt: number }>('voyages');
@@ -168,7 +185,7 @@ function VehicleBookingContent() {
       finally { setIsLoadingVoyages(false); }
     }
     fetchVoyages();
-  }, [apiFetch]);
+  }, [apiFetch, isOnline, cachedVoyages]);
 
   // ── Voyage selection handler ─────────────────────────
   const handleVoyageSelect = (voyageId: string) => {
