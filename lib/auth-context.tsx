@@ -204,10 +204,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 }
             }
 
+            // Don't attempt API calls when offline — throw network error
+            // so callers can fall back to cache gracefully
+            if (!navigator.onLine && url.startsWith("/api/")) {
+                throw new TypeError("Network request failed (offline)");
+            }
+
             const response = await fetch(url, { ...options, headers });
 
-            // Auto-logout on 401
-            if (response.status === 401) {
+            // Auto-logout on 401 — but ONLY if we're actually online
+            // A network error offline should never trigger logout
+            if (response.status === 401 && navigator.onLine) {
                 logout();
             }
 
