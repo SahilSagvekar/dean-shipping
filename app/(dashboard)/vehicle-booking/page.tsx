@@ -414,6 +414,15 @@ function VehicleBookingContent() {
   // ── Main form ────────────────────────────────────────
   return (
     <div className="min-h-screen bg-gray-50/50">
+      {/* Offline Success Modal */}
+      <OfflineSuccessModal
+        isOpen={offlineModal.open}
+        onClose={() => setOfflineModal({ open: false, invoiceNo: '', name: '' })}
+        localInvoiceNo={offlineModal.invoiceNo}
+        bookingType="Vehicle"
+        customerName={offlineModal.name}
+      />
+
       {/* Hidden file inputs */}
       <input
         type="file"

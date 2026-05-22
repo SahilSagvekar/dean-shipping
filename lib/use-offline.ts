@@ -41,6 +41,8 @@ export interface UseOfflineReturn {
   cachedVoyages: CachedVoyage[] | null;
   cachedPrices: CachedPrice[] | null;
   cachedEquipment: CachedEquipment[] | null;
+  cachedCustomCategories: CachedCustomCategory[] | null;
+  cachedVat: number;
 
   // Queue a write request for offline replay
   queueRequest: (opts: {
@@ -67,6 +69,8 @@ export function useOffline(
   const [cachedVoyages, setCachedVoyages] = useState<CachedVoyage[] | null>(null);
   const [cachedPrices, setCachedPrices] = useState<CachedPrice[] | null>(null);
   const [cachedEquipment, setCachedEquipment] = useState<CachedEquipment[] | null>(null);
+  const [cachedCustomCategories, setCachedCustomCategories] = useState<CachedCustomCategory[] | null>(null);
+  const [cachedVat, setCachedVat] = useState<number>(12);
 
   // ── Online/offline event listeners ───────────────────────────
   useEffect(() => {
@@ -97,16 +101,20 @@ export function useOffline(
   useEffect(() => {
     (async () => {
       try {
-        const [locs, voyages, prices, equip] = await Promise.all([
+        const [locs, voyages, prices, equip, cats, vatEntry] = await Promise.all([
           cacheGet<CacheEntry<CachedLocation[]>>("locations"),
           cacheGet<CacheEntry<CachedVoyage[]>>("voyages"),
           cacheGet<CacheEntry<CachedPrice[]>>("prices"),
           cacheGet<CacheEntry<CachedEquipment[]>>("equipment"),
+          cacheGet<CacheEntry<CachedCustomCategory[]>>("customCategories"),
+          cacheGet<CacheEntry<number>>("globalVat"),
         ]);
         if (locs?.data) setCachedLocations(locs.data);
         if (voyages?.data) setCachedVoyages(voyages.data);
         if (prices?.data) setCachedPrices(prices.data);
         if (equip?.data) setCachedEquipment(equip.data);
+        if (cats?.data) setCachedCustomCategories(cats.data);
+        if (vatEntry?.data !== undefined) setCachedVat(vatEntry.data);
       } catch { /* IndexedDB not available in SSR */ }
     })();
   }, []);
@@ -176,6 +184,34 @@ export function useOffline(
       } else {
         setCachedEquipment(equipEntry!.data);
       }
+
+      // Fetch custom categories
+      const catsEntry = await cacheGet<CacheEntry<CachedCustomCategory[]>>("customCategories");
+      if (!isFresh(catsEntry)) {
+        const res = await fetch("/api/custom-categories");
+        if (res.ok) {
+          const { categories } = await res.json();
+          const entry: CacheEntry<CachedCustomCategory[]> = { data: categories, cachedAt: Date.now() };
+          await cacheSet("customCategories", entry);
+          setCachedCustomCategories(categories);
+        }
+      } else {
+        setCachedCustomCategories(catsEntry!.data);
+      }
+
+      // Fetch global VAT
+      const vatCacheEntry = await cacheGet<CacheEntry<number>>("globalVat");
+      if (!isFresh(vatCacheEntry)) {
+        const res = await fetch("/api/vat");
+        if (res.ok) {
+          const { vat } = await res.json();
+          const entry: CacheEntry<number> = { data: vat, cachedAt: Date.now() };
+          await cacheSet("globalVat", entry);
+          setCachedVat(vat);
+        }
+      } else {
+        setCachedVat(vatCacheEntry!.data);
+      }
     } catch (err) {
       console.warn("[offline] Cache refresh failed:", err);
     }
@@ -242,6 +278,8 @@ export function useOffline(
     cachedVoyages,
     cachedPrices,
     cachedEquipment,
+    cachedCustomCategories,
+    cachedVat,
     queueRequest,
     refreshCache,
   };

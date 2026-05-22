@@ -27,6 +27,8 @@ const OfflineContext = createContext<OfflineContextType>({
   cachedVoyages: null,
   cachedPrices: null,
   cachedEquipment: null,
+  cachedCustomCategories: null,
+  cachedVat: 12,
   queueRequest: async () => ({ localInvoiceNo: "", localId: "" }),
   refreshCache: async () => {},
 });

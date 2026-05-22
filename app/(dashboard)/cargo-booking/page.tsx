@@ -1023,8 +1023,17 @@ const OtherFormFields = ({
 
 export default function CargoBooking() {
   const { apiFetch, user, token } = useAuth();
-  const { isOnline, queueRequest } = useOfflineContext();
+  const { isOnline, queueRequest, cachedCustomCategories, cachedVat } = useOfflineContext();
   const [vatRate, setVatRate] = useState(0.12); // fetched from global setting
+
+  // Sync cachedVat into vatRate when offline
+  useEffect(() => {
+    if (!isOnline && cachedVat) {
+      setVatRate(cachedVat / 100);
+    }
+  }, [isOnline, cachedVat]);
+  const [customCategories, setCustomCategories] = useState<Array<{ id: string; name: string }>>([]);
+  const [selectedCustomCategoryId, setSelectedCustomCategoryId] = useState<string | null>(null);
   const [offlineModal, setOfflineModal] = useState<{ open: boolean; invoiceNo: string; name: string }>({ open: false, invoiceNo: '', name: '' });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingLocations, setIsLoadingLocations] = useState(true);
@@ -1142,6 +1151,7 @@ export default function CargoBooking() {
       if (boxSubType === 'COOLER') return 'COOLER_BOX';
       return 'DRY_BOX';
     }
+    if (service === 'OTHER' && selectedCustomCategoryId) return 'CUSTOM';
     return service;
   };
 
@@ -1152,6 +1162,24 @@ export default function CargoBooking() {
       .then((d: any) => { if (typeof d.vat === 'number') setVatRate(d.vat / 100); })
       .catch(() => {}); // stays at default 0.12
   }, [apiFetch]);
+
+  // Fetch custom price categories (with offline fallback)
+  useEffect(() => {
+    if (!isOnline) {
+      if (cachedCustomCategories?.length) {
+        setCustomCategories(cachedCustomCategories);
+      }
+      return;
+    }
+    apiFetch('/api/custom-categories')
+      .then((r: Response) => r.json())
+      .then((d: any) => {
+        setCustomCategories(d.categories ?? []);
+      })
+      .catch(() => {
+        if (cachedCustomCategories?.length) setCustomCategories(cachedCustomCategories);
+      });
+  }, [apiFetch, isOnline, cachedCustomCategories]);
 
   // Set user details when user loads
   useEffect(() => {
@@ -1170,7 +1198,10 @@ export default function CargoBooking() {
       setIsLoadingPrices(true);
       try {
         const category = getPriceCategory(service, boxSubType);
-        const res = await apiFetch(`/api/prices?category=${category}&from=${fromLocation}&to=${toLocation}`);
+        const customParam = category === 'CUSTOM' && selectedCustomCategoryId
+          ? `&customCategoryId=${selectedCustomCategoryId}`
+          : '';
+        const res = await apiFetch(`/api/prices?category=${category}&from=${fromLocation}&to=${toLocation}${customParam}`);
 
         if (res.ok) {
           const data = await res.json();
@@ -1232,7 +1263,7 @@ export default function CargoBooking() {
     // Debounce a bit or at least wait for location
     const timer = setTimeout(fetchPrices, 300);
     return () => clearTimeout(timer);
-  }, [service, boxSubType, fromLocation, toLocation, cargoSize, containerSize, palletHeight, envelopeType, bundleLength]);
+  }, [service, boxSubType, fromLocation, toLocation, cargoSize, containerSize, palletHeight, envelopeType, bundleLength, selectedCustomCategoryId]);
 
   // Fetch Locations (with offline fallback)
   useEffect(() => {
@@ -1548,7 +1579,8 @@ export default function CargoBooking() {
       total,
       isPaid: false,
       // Store all form data
-      service,
+      service: selectedCustomCategoryId ? 'OTHER' : service,
+      customCategoryId: selectedCustomCategoryId || undefined,
       boxSubType: service === 'BOX' ? boxSubType : undefined,
       cargoSize,
       flags: { ...flags },
@@ -1880,9 +1912,47 @@ export default function CargoBooking() {
 
       // ── OFFLINE PATH ─────────────────────────────────────
       if (!isOnline) {
-        const { imageGetAll, imageDelete } = await import('@/lib/offline-db');
-        const pendingImages = await imageGetAll();
-        console.log('[offline] Images to attach to queue:', pendingImages.length);
+        const { imageAdd, imageGetAll, imageDelete } = await import('@/lib/offline-db');
+        const { fileToBase64 } = await import('@/lib/image-helpers');
+
+        // Convert and store all pending images to IndexedDB
+        const allPendingImages = [];
+
+        for (const img of containerImages) {
+          if (img.file) {
+            const base64 = await fileToBase64(img.file);
+            const offlineImg = {
+              id: `offline-img-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,
+              imageType: 'CONTAINER',
+              bookingType: 'cargo',
+              caption: img.caption,
+              mimeType: img.file.type.startsWith('image/') ? 'image/jpeg' : img.file.type,
+              fileName: img.file.name,
+              base64,
+            };
+            await imageAdd(offlineImg);
+            allPendingImages.push(offlineImg);
+          }
+        }
+
+        for (const doc of userDocuments) {
+          if (doc.file) {
+            const base64 = await fileToBase64(doc.file);
+            const offlineImg = {
+              id: `offline-doc-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,
+              imageType: 'USER_DOCUMENT',
+              bookingType: 'cargo',
+              caption: doc.caption || idType,
+              mimeType: doc.file.type,
+              fileName: doc.file.name,
+              base64,
+            };
+            await imageAdd(offlineImg);
+            allPendingImages.push(offlineImg);
+          }
+        }
+
+        console.log('[offline] Images stored:', allPendingImages.length);
 
         const { localInvoiceNo } = await queueRequest({
           url: '/api/bookings/cargo',
@@ -1890,10 +1960,11 @@ export default function CargoBooking() {
           body: payload,
           displayLabel: `Cargo — ${payload.contactName}`,
           token: token ?? '',
-          pendingImages,
+          pendingImages: allPendingImages,
         });
 
-        for (const img of pendingImages) {
+        // Clear from images store — now in queue item
+        for (const img of allPendingImages) {
           await imageDelete(img.id);
         }
 
@@ -2342,16 +2413,27 @@ export default function CargoBooking() {
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 sm:p-6 mb-6 sm:mb-8">
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-6">
             <label className="text-base sm:text-lg font-bold text-gray-800 sm:min-w-[120px]">
-              Service Type <span className="text-red-500">*</span>
+              {selectedCustomCategoryId
+                ? `${customCategories.find(c => c.id === selectedCustomCategoryId)?.name ?? 'Custom'} `
+                : 'Service Type '}
+              <span className="text-red-500">*</span>
             </label>
             <div className="relative w-full sm:max-w-[400px]">
               <div className="absolute left-4 top-1/2 -translate-y-1/2 text-[#296341] [&>svg]:w-5 [&>svg]:h-5 sm:[&>svg]:w-6 sm:[&>svg]:h-6">
                 {currentServiceConfig.icon}
               </div>
               <select
-                value={service}
+                value={selectedCustomCategoryId ? `CUSTOM_${selectedCustomCategoryId}` : service}
                 onChange={(e) => {
-                  setService(e.target.value as ServiceType);
+                  const val = e.target.value;
+                  if (val.startsWith('CUSTOM_')) {
+                    const catId = val.replace('CUSTOM_', '');
+                    setSelectedCustomCategoryId(catId);
+                    setService('OTHER'); // reuse OTHER form for custom items
+                  } else {
+                    setSelectedCustomCategoryId(null);
+                    setService(val as ServiceType);
+                  }
                   resetServiceFields();
                 }}
                 className="w-full h-14 bg-[#eef6f2] border border-[#d1e5da] rounded-xl pl-14 pr-12 text-lg font-bold text-[#244234] appearance-none outline-none focus:ring-2 focus:ring-[#296341] cursor-pointer transition-all"
@@ -2363,6 +2445,13 @@ export default function CargoBooking() {
                 <option value="ENVELOPE">Envelope</option>
                 <option value="BUNDLE">Bundle</option>
                 <option value="OTHER">Other</option>
+                {customCategories.length > 0 && (
+                  <optgroup label="Custom Categories">
+                    {customCategories.map(cat => (
+                      <option key={cat.id} value={`CUSTOM_${cat.id}`}>{cat.name}</option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
               <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-[#296341] w-5 h-5 pointer-events-none" />
             </div>

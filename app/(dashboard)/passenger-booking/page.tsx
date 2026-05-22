@@ -523,10 +523,30 @@ function PassengerBookingContent() {
 
       // ── OFFLINE PATH ─────────────────────────────────────
       if (!isOnline) {
-        // Grab any images stored in IndexedDB during this session
-        const { imageGetAll, imageDelete } = await import('@/lib/offline-db');
-        const pendingImages = await imageGetAll();
-        console.log('[offline] Images to attach to queue:', pendingImages.length);
+        const { imageAdd, imageGetAll, imageDelete } = await import('@/lib/offline-db');
+        const { fileToBase64 } = await import('@/lib/image-helpers');
+
+        // Store all ID images to IndexedDB
+        const allPendingImages = [];
+
+        for (const img of idImages) {
+          if (img.file) {
+            const base64 = await fileToBase64(img.file);
+            const offlineImg = {
+              id: `offline-img-${Date.now()}-${Math.random().toString(36).slice(2,7)}`,
+              imageType: 'USER_DOCUMENT',
+              bookingType: 'passenger',
+              caption: idType || 'ID Document',
+              mimeType: img.file.type.startsWith('image/') ? 'image/jpeg' : img.file.type,
+              fileName: img.file.name,
+              base64,
+            };
+            await imageAdd(offlineImg);
+            allPendingImages.push(offlineImg);
+          }
+        }
+
+        console.log('[offline] Passenger images stored:', allPendingImages.length);
 
         const { localInvoiceNo } = await queueRequest({
           url: '/api/bookings/passenger',
@@ -534,11 +554,11 @@ function PassengerBookingContent() {
           body: payload,
           displayLabel: `Passenger — ${name.trim()}`,
           token: token ?? '',
-          pendingImages,
+          pendingImages: allPendingImages,
         });
 
-        // Clear image store — they're now in the queue item
-        for (const img of pendingImages) {
+        // Clear from images store — now in queue item
+        for (const img of allPendingImages) {
           await imageDelete(img.id);
         }
 
