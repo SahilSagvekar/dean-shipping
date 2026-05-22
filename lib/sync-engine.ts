@@ -44,9 +44,26 @@ async function uploadOfflineImage(
 ): Promise<boolean> {
   try {
     console.log("[sync] Uploading image:", image.id, image.imageType, image.bookingType);
-    
-    const res = await fetch(image.base64);
-    const blob = await res.blob();
+
+    // Convert base64 data URL to Blob without using fetch()
+    // fetch() with data: URLs is unreliable on mobile
+    let blob: Blob;
+    try {
+      const base64Data = image.base64.includes(",")
+        ? image.base64.split(",")[1]
+        : image.base64;
+      const byteChars = atob(base64Data);
+      const byteNumbers = new Array(byteChars.length);
+      for (let i = 0; i < byteChars.length; i++) {
+        byteNumbers[i] = byteChars.charCodeAt(i);
+      }
+      const byteArray = new Uint8Array(byteNumbers);
+      blob = new Blob([byteArray], { type: image.mimeType });
+    } catch (convErr) {
+      console.warn("[sync] Base64 conversion failed:", convErr);
+      return false;
+    }
+
     const file = new File([blob], image.fileName, { type: image.mimeType });
 
     const formData = new FormData();
