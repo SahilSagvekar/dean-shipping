@@ -16,6 +16,7 @@ import {
   generateLocalId, generateTempInvoiceNo,
   type QueuedRequest, type CachedLocation,
   type CachedVoyage, type CachedPrice, type CachedEquipment,
+  type CachedCustomCategory,
 } from "./offline-db";
 
 // ── Cache TTL: 30 minutes ─────────────────────────────────────

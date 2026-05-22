@@ -68,6 +68,10 @@ export interface CachedPrice {
   type: string | null; value: number;
   from: { code: string }; to: { code: string };
 }
+export interface CachedCustomCategory {
+  id: string; name: string; icon?: string | null;
+}
+
 export interface CachedEquipment {
   id: string; type: string; name: string;
   identifier?: string; status: string;
