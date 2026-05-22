@@ -1580,7 +1580,7 @@ export default function CargoBooking() {
       isPaid: false,
       // Store all form data
       service: selectedCustomCategoryId ? 'OTHER' : service,
-      customCategoryId: selectedCustomCategoryId || undefined,
+      ...(selectedCustomCategoryId ? { customCategoryId: selectedCustomCategoryId } : {}),
       boxSubType: service === 'BOX' ? boxSubType : undefined,
       cargoSize,
       flags: { ...flags },
