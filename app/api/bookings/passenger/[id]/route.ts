@@ -64,6 +64,7 @@ export async function PATCH(
             "infantCount", "childCount", "adultCount",
             "name", "email", "contact", "paymentStatus",
             "remark", "totalAmount",
+            "isTrashed", "trashedAt", "deliverySignature", "deliveryPhotoUrl", "deliveredAt", "deliveredById",
         ];
 
         const updateData: any = {};

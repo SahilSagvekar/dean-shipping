@@ -124,6 +124,23 @@ export async function PATCH(
             updateData.paymentMode = body.paymentMode;
         }
 
+        // Feature 1: pickup signature & possession photo
+        if (body.pickupSignature !== undefined) {
+            updateData.pickupSignature = body.pickupSignature || null;
+        }
+        if (body.possessionPhotoUrl !== undefined) {
+            updateData.possessionPhotoUrl = body.possessionPhotoUrl || null;
+        }
+        if (body.pickedUpAt !== undefined) {
+            updateData.pickedUpAt = body.pickedUpAt ? new Date(body.pickedUpAt) : null;
+        }
+
+        // Feature 3: trash
+        if (body.isTrashed !== undefined) {
+            updateData.isTrashed = Boolean(body.isTrashed);
+            updateData.trashedAt = body.isTrashed ? new Date() : null;
+        }
+
         const vehicle = await prisma.vehicle.update({
             where: { id },
             data: updateData,

@@ -1,12 +1,14 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { toast } from "sonner";
 import {
   Ship, Loader2, Search, Filter, X, Printer,
   ArrowDown, ArrowUp, Minus, MapPin, Calendar, Package,
   Users, ChevronDown, Anchor, RotateCcw,
+  PenLine, Camera, CheckCircle2, ImagePlus, PackageCheck,
+  ClipboardCheck,
 } from "lucide-react";
 
 // ─────────────────────────────────────────────────────────────
@@ -634,6 +636,406 @@ function VoyageDetailModal({ voyageId, onClose, isAdmin }: { voyageId: string; o
 // TRASH TAB
 // ─────────────────────────────────────────────────────────────
 
+
+// ─────────────────────────────────────────────────────────────
+// DELIVERY SIGNATURE MODAL
+// ─────────────────────────────────────────────────────────────
+function DeliveryModal({
+  item,
+  onClose,
+  onSave,
+}: {
+  item: any;
+  onClose: () => void;
+  onSave: (data: { deliverySignature: string; deliveryPhotoUrl?: string }) => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [isDrawing, setIsDrawing] = React.useState(false);
+  const [hasSig, setHasSig] = React.useState(false);
+  const [photoPreview, setPhotoPreview] = React.useState<string | null>(item.deliveryPhotoUrl || null);
+  const [isSaving, setIsSaving] = React.useState(false);
+
+  // Load existing sig
+  React.useEffect(() => {
+    if (item.deliverySignature && canvasRef.current) {
+      const img = new Image();
+      img.onload = () => canvasRef.current?.getContext("2d")?.drawImage(img, 0, 0);
+      img.src = item.deliverySignature;
+      setHasSig(true);
+    }
+  }, [item.deliverySignature]);
+
+  const getPos = (e: any) => {
+    const rect = canvasRef.current!.getBoundingClientRect();
+    const sx = canvasRef.current!.width / rect.width;
+    const sy = canvasRef.current!.height / rect.height;
+    if (e.touches) return { x: (e.touches[0].clientX - rect.left) * sx, y: (e.touches[0].clientY - rect.top) * sy };
+    return { x: (e.clientX - rect.left) * sx, y: (e.clientY - rect.top) * sy };
+  };
+
+  const startDraw = (e: any) => {
+    e.preventDefault(); setIsDrawing(true); setHasSig(true);
+    const ctx = canvasRef.current?.getContext("2d");
+    if (ctx) { const p = getPos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); }
+  };
+  const draw = (e: any) => {
+    e.preventDefault(); if (!isDrawing) return;
+    const ctx = canvasRef.current?.getContext("2d");
+    if (ctx) { const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.strokeStyle = "#132540"; ctx.lineWidth = 2.5; ctx.lineCap = "round"; ctx.stroke(); }
+  };
+  const endDraw = () => setIsDrawing(false);
+  const clearSig = () => {
+    const ctx = canvasRef.current?.getContext("2d");
+    if (ctx && canvasRef.current) ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
+    setHasSig(false);
+  };
+
+  const handlePhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => setPhotoPreview(ev.target?.result as string);
+    reader.readAsDataURL(file);
+  };
+
+  const handleSave = async () => {
+    if (!hasSig) { toast.error("Customer signature is required"); return; }
+    setIsSaving(true);
+    const sig = canvasRef.current?.toDataURL("image/png") || "";
+    onSave({ deliverySignature: sig, deliveryPhotoUrl: photoPreview || undefined });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 space-y-5" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-black text-[#132540]">Confirm Delivery</h2>
+            <p className="text-xs text-gray-500 mt-0.5">
+              {item.invoiceNo} — {item.customerName} — {item.fromLocation} → {item.toLocation}
+            </p>
+          </div>
+          <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-full transition-colors"><X className="w-5 h-5" /></button>
+        </div>
+
+        {/* Signature */}
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <label className="text-sm font-bold text-gray-700 flex items-center gap-1.5">
+              <PenLine className="w-4 h-4" /> Customer Signature *
+            </label>
+            {hasSig && <button onClick={clearSig} className="text-xs text-red-500 hover:underline">Clear</button>}
+          </div>
+          <canvas
+            ref={canvasRef} width={480} height={160}
+            className="w-full border-2 border-dashed border-[#296341]/40 rounded-xl bg-gray-50 touch-none cursor-crosshair"
+            onMouseDown={startDraw} onMouseMove={draw} onMouseUp={endDraw} onMouseLeave={endDraw}
+            onTouchStart={startDraw} onTouchMove={draw} onTouchEnd={endDraw}
+          />
+          {!hasSig && <p className="text-xs text-gray-400 text-center mt-1">Customer signs here</p>}
+        </div>
+
+        {/* Item photo */}
+        <div>
+          <label className="text-sm font-bold text-gray-700 flex items-center gap-1.5 mb-2">
+            <Camera className="w-4 h-4" /> Item Photo <span className="text-gray-400 font-normal ml-1">(optional)</span>
+          </label>
+          <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhoto} />
+          {photoPreview ? (
+            <div className="relative">
+              <img src={photoPreview} alt="item" className="w-full h-40 object-cover rounded-xl border border-gray-200" />
+              <button onClick={() => setPhotoPreview(null)} className="absolute top-2 right-2 bg-white/80 rounded-full p-1 hover:bg-white"><X className="w-4 h-4" /></button>
+            </div>
+          ) : (
+            <button onClick={() => fileRef.current?.click()} className="w-full h-24 border-2 border-dashed border-gray-200 rounded-xl flex flex-col items-center justify-center gap-2 text-gray-400 hover:border-[#296341]/40 hover:text-[#296341] transition-colors">
+              <ImagePlus className="w-6 h-6" />
+              <span className="text-xs font-bold">Take / upload photo of item</span>
+            </button>
+          )}
+        </div>
+
+        <div className="flex gap-3 pt-2">
+          <button onClick={onClose} className="flex-1 bg-gray-100 text-gray-700 rounded-xl py-3 font-bold hover:bg-gray-200 transition-colors">Cancel</button>
+          <button
+            onClick={handleSave} disabled={isSaving || !hasSig}
+            className="flex-1 bg-[#296341] text-white rounded-xl py-3 font-bold hover:bg-[#1e4a2e] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+          >
+            {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+            Confirm Delivery
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// DELIVERY TAB
+// ─────────────────────────────────────────────────────────────
+function DeliveryTab({ apiFetch }: { apiFetch: any }) {
+  const [items, setItems]               = React.useState<any[]>([]);
+  const [voyages, setVoyages]           = React.useState<any[]>([]);
+  const [locationPairs, setLocationPairs] = React.useState<{fromLocation: string; toLocation: string}[]>([]);
+  const [pendingCount, setPendingCount] = React.useState(0);
+  const [deliveredCount, setDeliveredCount] = React.useState(0);
+  const [isLoading, setIsLoading]       = React.useState(true);
+
+  // Filters
+  const [search, setSearch]             = React.useState("");
+  const [voyageFilter, setVoyageFilter] = React.useState("");
+  const [locationFilter, setLocationFilter] = React.useState(""); // "FROM|TO"
+  const [statusTab, setStatusTab]       = React.useState<"pending" | "delivered" | "all">("pending");
+  const [typeFilter, setTypeFilter]     = React.useState<"" | "CARGO" | "PASSENGER">("");
+  const [unpaidOnly, setUnpaidOnly]     = React.useState(false);
+
+  const [deliveryTarget, setDeliveryTarget] = React.useState<any | null>(null);
+
+  const load = React.useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (search)         params.set("search",   search);
+      if (voyageFilter)   params.set("voyageId", voyageFilter);
+      if (typeFilter)     params.set("type",     typeFilter);
+      if (unpaidOnly)     params.set("unpaid",   "true");
+      if (locationFilter) {
+        const [from, to] = locationFilter.split("|");
+        if (from) params.set("from", from);
+        if (to)   params.set("to",   to);
+      }
+      if (statusTab === "all")       params.set("delivered", "true");
+      else if (statusTab === "delivered") { params.set("delivered", "true"); }
+      // statusTab === "pending" -> no delivered param (API defaults to pending only)
+
+      const res = await apiFetch(`/api/manifest/deliveries?${params}`);
+      if (res.ok) {
+        const d = await res.json();
+        // If showing delivered tab, client-filter to only delivered
+        const raw = d.items ?? [];
+        const filtered = statusTab === "delivered"
+          ? raw.filter((i: any) => i.deliveredAt)
+          : raw;
+        setItems(filtered);
+        setVoyages(d.voyages ?? []);
+        setLocationPairs(d.locationPairs ?? []);
+        setPendingCount(d.pendingCount ?? 0);
+        setDeliveredCount(d.deliveredCount ?? 0);
+      }
+    } finally { setIsLoading(false); }
+  }, [apiFetch, search, voyageFilter, locationFilter, statusTab, typeFilter, unpaidOnly]);
+
+  React.useEffect(() => { load(); }, [load]);
+
+  const handleSave = async (data: { deliverySignature: string; deliveryPhotoUrl?: string }) => {
+    if (!deliveryTarget) return;
+    const res = await apiFetch("/api/manifest/deliveries", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: deliveryTarget.id, type: deliveryTarget.type, ...data }),
+    });
+    if (res.ok) {
+      toast.success("Delivery confirmed!");
+      setDeliveryTarget(null);
+      load();
+    } else {
+      const d = await res.json();
+      toast.error(d.error || "Failed to confirm delivery");
+    }
+  };
+
+  const hasFilters = !!(search || voyageFilter || locationFilter || typeFilter || unpaidOnly);
+
+  return (
+    <div>
+      {deliveryTarget && (
+        <DeliveryModal item={deliveryTarget} onClose={() => setDeliveryTarget(null)} onSave={handleSave} />
+      )}
+
+      {/* ── Status tabs ──────────────────────────────── */}
+      <div className="flex gap-2 mb-4 flex-wrap">
+        <button
+          onClick={() => setStatusTab("pending")}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-bold border transition-colors ${statusTab === "pending" ? "bg-amber-500 text-white border-amber-500" : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"}`}
+        >
+          Pending
+          <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${statusTab === "pending" ? "bg-white/25 text-white" : "bg-amber-100 text-amber-700"}`}>{pendingCount}</span>
+        </button>
+        <button
+          onClick={() => setStatusTab("delivered")}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-bold border transition-colors ${statusTab === "delivered" ? "bg-green-600 text-white border-green-600" : "bg-green-50 text-green-700 border-green-200 hover:bg-green-100"}`}
+        >
+          Delivered
+          <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${statusTab === "delivered" ? "bg-white/25 text-white" : "bg-green-100 text-green-700"}`}>{deliveredCount}</span>
+        </button>
+        <button
+          onClick={() => setStatusTab("all")}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-bold border transition-colors ${statusTab === "all" ? "bg-[#132540] text-white border-[#132540]" : "bg-white text-gray-600 border-gray-200 hover:border-gray-300"}`}
+        >
+          All
+        </button>
+      </div>
+
+      {/* ── Secondary filters ────────────────────────── */}
+      <div className="flex flex-wrap gap-2 mb-4 items-center">
+        {/* Search */}
+        <div className="relative flex-1 min-w-[180px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Invoice, customer name..."
+            className="w-full pl-8 pr-8 py-2 bg-white border border-gray-200 rounded-xl text-[13px] outline-none focus:border-[#296341] focus:ring-2 focus:ring-[#296341]/10"
+          />
+          {search && (
+            <button onClick={() => setSearch("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-300 hover:text-gray-500">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        {/* Voyage */}
+        <select
+          value={voyageFilter}
+          onChange={(e) => setVoyageFilter(e.target.value)}
+          className="bg-white border border-gray-200 rounded-xl px-3 py-2 text-[13px] outline-none focus:border-[#296341] min-w-[150px]"
+        >
+          <option value="">All voyages</option>
+          {voyages.map((v: any) => (
+            <option key={v.id} value={v.id}>
+              #{v.voyageNo} — {new Date(v.date).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}
+            </option>
+          ))}
+        </select>
+
+        {/* Location */}
+        {locationPairs.length > 0 && (
+          <select
+            value={locationFilter}
+            onChange={(e) => setLocationFilter(e.target.value)}
+            className="bg-white border border-gray-200 rounded-xl px-3 py-2 text-[13px] outline-none focus:border-[#296341] min-w-[130px]"
+          >
+            <option value="">All locations</option>
+            {locationPairs.map((l, i) => (
+              <option key={i} value={`${l.fromLocation}|${l.toLocation}`}>
+                {l.fromLocation} → {l.toLocation}
+              </option>
+            ))}
+          </select>
+        )}
+
+        {/* Type chips */}
+        <button
+          onClick={() => setTypeFilter(typeFilter === "CARGO" ? "" : "CARGO")}
+          className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12px] font-bold border transition-colors ${typeFilter === "CARGO" ? "bg-blue-600 text-white border-blue-600" : "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100"}`}
+        >
+          <Package className="w-3.5 h-3.5" /> Cargo
+        </button>
+        <button
+          onClick={() => setTypeFilter(typeFilter === "PASSENGER" ? "" : "PASSENGER")}
+          className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12px] font-bold border transition-colors ${typeFilter === "PASSENGER" ? "bg-purple-600 text-white border-purple-600" : "bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100"}`}
+        >
+          <Users className="w-3.5 h-3.5" /> Passenger
+        </button>
+
+        {/* Unpaid */}
+        <button
+          onClick={() => setUnpaidOnly(!unpaidOnly)}
+          className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12px] font-bold border transition-colors ${unpaidOnly ? "bg-red-500 text-white border-red-500" : "bg-red-50 text-red-600 border-red-200 hover:bg-red-100"}`}
+        >
+          Unpaid
+        </button>
+
+        {/* Clear */}
+        {hasFilters && (
+          <button
+            onClick={() => { setSearch(""); setVoyageFilter(""); setLocationFilter(""); setTypeFilter(""); setUnpaidOnly(false); }}
+            className="flex items-center gap-1 px-3 py-2 rounded-xl text-[12px] font-bold border border-red-200 bg-red-50 text-red-500 hover:bg-red-100 transition-colors"
+          >
+            <X className="w-3.5 h-3.5" /> Clear
+          </button>
+        )}
+      </div>
+
+      {/* Results count */}
+      <p className="text-[12px] text-gray-400 font-medium mb-3">
+        {items.length} item{items.length !== 1 ? "s" : ""}
+        {hasFilters && " — filtered"}
+      </p>
+
+      {isLoading ? (
+        <div className="flex justify-center py-20"><Loader2 className="w-10 h-10 animate-spin text-[#296341]" /></div>
+      ) : items.length === 0 ? (
+        <div className="text-center py-20 bg-white rounded-2xl border border-gray-100">
+          <PackageCheck className="w-14 h-14 mx-auto mb-4 text-gray-200" />
+          <p className="text-lg font-bold text-gray-600">
+            {statusTab === "pending" ? "All deliveries confirmed" : "No items found"}
+          </p>
+          <p className="text-[13px] text-gray-400 mt-1">
+            {hasFilters ? "Try removing some filters" : statusTab === "pending" ? "Nothing left to deliver" : ""}
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {items.map((item: any) => (
+            <div
+              key={item.id}
+              className={`border rounded-xl p-4 flex items-center gap-4 transition-colors ${item.deliveredAt ? "bg-green-50 border-green-200" : "bg-white border-gray-100 hover:border-gray-200"}`}
+            >
+              {/* Type badge */}
+              <span className={`flex-shrink-0 px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-tight ${item.type === "CARGO" ? "bg-blue-50 text-blue-700" : "bg-purple-50 text-purple-700"}`}>
+                {item.type === "CARGO" ? "Cargo" : "Pax"}
+              </span>
+
+              {/* Info */}
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-bold text-[13px] text-gray-900">{item.invoiceNo}</span>
+                  <span className="text-[12px] text-gray-400">·</span>
+                  <span className="text-[13px] text-gray-700">{item.customerName}</span>
+                  {item.voyageNo && (
+                    <span className="text-[11px] text-gray-400 bg-gray-50 px-2 py-0.5 rounded-full">
+                      Voyage #{item.voyageNo}
+                    </span>
+                  )}
+                  {item.paymentStatus === "UNPAID" && (
+                    <span className="text-[10px] font-bold bg-red-50 text-red-500 px-2 py-0.5 rounded-full">Unpaid</span>
+                  )}
+                </div>
+                <p className="text-[12px] text-gray-500 mt-0.5">
+                  {item.fromLocation} → {item.toLocation} — {item.summary}
+                </p>
+                {item.deliveredAt && (
+                  <p className="text-[11px] text-green-600 font-bold mt-0.5">
+                    Delivered {new Date(item.deliveredAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })} · {new Date(item.deliveredAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
+                  </p>
+                )}
+              </div>
+
+              {/* Action */}
+              {item.deliveredAt ? (
+                <button
+                  onClick={() => setDeliveryTarget(item)}
+                  className="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 bg-white text-green-700 border border-green-200 rounded-xl text-[12px] font-bold hover:bg-green-100 transition-colors"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" /> View proof
+                </button>
+              ) : (
+                <button
+                  onClick={() => setDeliveryTarget(item)}
+                  className="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 bg-[#296341] text-white rounded-xl text-[12px] font-bold hover:bg-[#1e4a2e] transition-colors"
+                >
+                  <PenLine className="w-3.5 h-3.5" /> Confirm
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function TrashTab({ apiFetch }: { apiFetch: any }) {
   const [items, setItems] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -698,7 +1100,7 @@ export default function ManifestPage() {
   const { apiFetch, user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
 
-  const [activeTab, setActiveTab] = useState<"voyages" | "trash">("voyages");
+  const [activeTab, setActiveTab] = useState<"voyages" | "deliveries" | "trash">("voyages");
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [voyages, setVoyages] = useState<VoyageListItem[]>([]);
   const [locations, setLocations] = useState<LocationOption[]>([]);
@@ -757,6 +1159,12 @@ export default function ManifestPage() {
             >
               Voyages
             </button>
+            <button
+              onClick={() => setActiveTab("deliveries")}
+              className={`px-4 py-2 rounded-lg font-bold text-[13px] transition-colors flex items-center gap-1.5 ${activeTab === "deliveries" ? "bg-[#296341] text-white" : "text-white/70 hover:text-white"}`}
+            >
+              <ClipboardCheck className="w-3.5 h-3.5" /> Deliveries
+            </button>
             {isAdmin && (
               <button
                 onClick={() => setActiveTab("trash")}
@@ -772,6 +1180,8 @@ export default function ManifestPage() {
       <div className="max-w-[1100px] mx-auto px-4 sm:px-6">
         {activeTab === "trash" && isAdmin ? (
           <TrashTab apiFetch={apiFetch} />
+        ) : activeTab === "deliveries" ? (
+          <DeliveryTab apiFetch={apiFetch} />
         ) : (
           <>
             {/* Filters */}

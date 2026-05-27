@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { toast } from "sonner";
 import {
@@ -26,7 +26,14 @@ import {
   CheckSquare,
   Square,
   CreditCard,
-  Search
+  Search,
+  Camera,
+  PenLine,
+  CheckCircle2,
+  ImagePlus,
+  PhoneCall,
+  Truck,
+  PackageCheck,
 } from "lucide-react";
 import  DashboardBanner from "@/components/ui/DashboardBanner";
 import image2 from "@/app/assets/cc1821c6ea8a81adb203fcf9b1bb2ee371bbcbed.png";
@@ -55,6 +62,11 @@ interface Vehicle {
   notes?: string;
   createdAt: string;
   invoiceNo?: string;
+  pickupSignature?: string;
+  possessionPhotoUrl?: string;
+  pickedUpAt?: string;
+  isTrashed?: boolean;
+  trashedAt?: string;
 }
 
 interface Pagination {
@@ -221,62 +233,96 @@ function PaymentBadge({ status }: { status: Vehicle['paymentStatus'] }) {
   );
 }
 
+// Next-action config for each status
+const NEXT_ACTION: Record<Vehicle['status'], { label: string; next: Vehicle['status']; icon: React.ReactNode; color: string } | null> = {
+  PENDING:    { label: 'Mark Contacted', next: 'IN_DOCK',    icon: <PhoneCall className="w-3.5 h-3.5" />, color: 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100' },
+  IN_DOCK:    { label: 'Vehicle Arrived', next: 'IN_TRANSIT', icon: <Truck className="w-3.5 h-3.5" />,    color: 'bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100' },
+  IN_TRANSIT: { label: 'Mark Delivered', next: 'DELIVERED',  icon: <PackageCheck className="w-3.5 h-3.5" />, color: 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100' },
+  DELIVERED:  null,
+  CANCELLED:  null,
+};
+
 // Collapsed Waitlist Card
 function WaitlistCardCollapsed({
   vehicle,
   onExpand,
   isSelected,
   onToggleSelect,
+  onQuickStatus,
+  onConfirmPickup,
 }: {
   vehicle: Vehicle;
   onExpand: () => void;
   isSelected: boolean;
   onToggleSelect: (e: React.MouseEvent) => void;
+  onQuickStatus: (id: string, status: Vehicle['status']) => void;
+  onConfirmPickup: (vehicle: Vehicle) => void;
 }) {
+  const nextAction = NEXT_ACTION[vehicle.status];
   return (
-    <div 
-      className="bg-[#e5f7f1] rounded-xl p-4 sm:p-5 cursor-pointer hover:shadow-md transition-all border border-[#296341]/5 hover:border-[#296341]/20 active:scale-[0.99] group"
-      onClick={onExpand}
-    >
-      <div className="flex items-center gap-4">
-        <div 
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleSelect(e);
-          }}
-          className="p-1 hover:bg-white/50 rounded-md transition-colors"
+    <div className="bg-[#e5f7f1] rounded-xl border border-[#296341]/5 hover:border-[#296341]/20 hover:shadow-md transition-all">
+      {/* Main row */}
+      <div className="flex items-center gap-3 p-4 sm:p-5 cursor-pointer" onClick={onExpand}>
+        <div
+          onClick={(e) => { e.stopPropagation(); onToggleSelect(e); }}
+          className="p-1 hover:bg-white/50 rounded-md transition-colors flex-shrink-0"
         >
-          {isSelected ? (
-            <CheckSquare className="w-6 h-6 text-[#296341]" />
-          ) : (
-            <Square className="w-6 h-6 text-[#296341]/40" />
-          )}
+          {isSelected ? <CheckSquare className="w-5 h-5 text-[#296341]" /> : <Square className="w-5 h-5 text-[#296341]/40" />}
         </div>
-        <div className="flex-1 flex items-center justify-between" onClick={onExpand}>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6 flex-1">
-            <div className="col-span-2 sm:col-span-1">
-              <p className="text-[10px] sm:text-xs font-black text-[#296341]/60 uppercase tracking-tighter">Owner Name</p>
-              <p className="text-sm sm:text-base font-bold text-gray-900 truncate">{vehicle.ownerName}</p>
-            </div>
-            <div>
-              <p className="text-[10px] sm:text-xs font-black text-[#296341]/60 uppercase tracking-tighter">Invoice No.</p>
-              <p className="text-sm sm:text-base font-mono font-bold text-gray-900">
-                #{vehicle.invoiceNo || vehicle.id.slice(-6)}
-              </p>
-            </div>
-            <div className="hidden sm:block">
-              <p className="text-[10px] sm:text-xs font-black text-[#296341]/60 uppercase tracking-tighter">Vehicle Type</p>
-              <p className="text-sm sm:text-base font-bold text-gray-900">{vehicle.vehicleType}</p>
-            </div>
-            <div className="flex flex-col items-end gap-1 sm:justify-center">
-              <StatusBadge status={vehicle.status} />
-              <PaymentBadge status={vehicle.paymentStatus} />
-            </div>
+        <div className="flex-1 grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div>
+            <p className="text-[10px] font-black text-[#296341]/60 uppercase tracking-tighter">Owner</p>
+            <p className="text-sm font-bold text-gray-900 truncate">{vehicle.ownerName}</p>
           </div>
-          <div className="ml-4 p-2 bg-white/40 rounded-lg group-hover:bg-white transition-colors">
-            <ChevronDown className="w-5 h-5 sm:w-6 h-6 text-[#296341]" />
+          <div>
+            <p className="text-[10px] font-black text-[#296341]/60 uppercase tracking-tighter">Plate</p>
+            <p className="text-sm font-bold text-gray-900">{vehicle.registrationNo}</p>
+          </div>
+          <div className="hidden md:block">
+            <p className="text-[10px] font-black text-[#296341]/60 uppercase tracking-tighter">Type</p>
+            <p className="text-sm font-bold text-gray-900">{vehicle.vehicleType}</p>
+          </div>
+          <div className="flex flex-col items-end gap-1">
+            <StatusBadge status={vehicle.status} />
+            <PaymentBadge status={vehicle.paymentStatus} />
           </div>
         </div>
+        <div className="ml-2 p-1.5 bg-white/40 rounded-lg flex-shrink-0">
+          <ChevronDown className="w-4 h-4 text-[#296341]" />
+        </div>
+      </div>
+
+      {/* Action strip */}
+      <div className="border-t border-[#296341]/10 px-4 pb-3 pt-2.5 flex flex-wrap items-center gap-2">
+        {/* Contact info */}
+        {vehicle.contactNo && (
+          <a
+            href={`tel:${vehicle.contactNo}`}
+            onClick={(e) => e.stopPropagation()}
+            className="flex items-center gap-1.5 text-xs font-bold text-[#296341] bg-white border border-[#296341]/20 rounded-full px-3 py-1.5 hover:bg-[#296341] hover:text-white transition-colors"
+          >
+            <PhoneCall className="w-3.5 h-3.5" /> {vehicle.contactNo}
+          </a>
+        )}
+
+        {/* Next workflow action */}
+        {nextAction && (
+          <button
+            onClick={(e) => { e.stopPropagation(); onQuickStatus(vehicle.id, nextAction.next); }}
+            className={`flex items-center gap-1.5 text-xs font-bold border rounded-full px-3 py-1.5 transition-colors ${nextAction.color}`}
+          >
+            {nextAction.icon} {nextAction.label}
+          </button>
+        )}
+
+        {/* Confirm pickup — always visible */}
+        <button
+          onClick={(e) => { e.stopPropagation(); onConfirmPickup(vehicle); }}
+          className="flex items-center gap-1.5 text-xs font-bold border rounded-full px-3 py-1.5 bg-green-50 text-green-700 border-green-200 hover:bg-green-100 transition-colors ml-auto"
+        >
+          <PenLine className="w-3.5 h-3.5" />
+          {vehicle.pickupSignature ? 'View Pickup' : 'Confirm Pickup'}
+        </button>
       </div>
     </div>
   );
@@ -289,6 +335,7 @@ function WaitlistCardExpanded({
   onCollapse,
   onSave,
   onDelete,
+  onTrash,
   isSubmitting,
   isSelected,
   onToggleSelect,
@@ -299,6 +346,7 @@ function WaitlistCardExpanded({
   onCollapse: () => void;
   onSave: (updated: Partial<Vehicle>) => void;
   onDelete: () => void;
+  onTrash: () => void;
   isSubmitting: boolean;
   isSelected: boolean;
   onToggleSelect: (e: React.MouseEvent) => void;
@@ -456,20 +504,30 @@ function WaitlistCardExpanded({
 
       {/* Action Buttons */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-[#296341]/10">
-        <div className="flex items-center gap-4 w-full sm:w-auto">
+        <div className="flex items-center gap-3 w-full sm:w-auto">
+          {/* Trash (soft delete) */}
+          <button 
+            onClick={onTrash}
+            disabled={isSubmitting}
+            className="p-3 bg-white hover:bg-red-50 rounded-xl transition-all border border-gray-100 flex items-center justify-center group"
+            title="Move to Trash"
+          >
+            <Trash2 className="w-5 h-5 text-[#132540] group-hover:text-red-500 transition-colors" />
+          </button>
+          {/* Hard delete (refused) */}
           <button 
             onClick={onDelete}
             disabled={isSubmitting}
-            className="p-3 bg-white hover:bg-red-50 rounded-xl transition-all border border-gray-100 flex items-center justify-center group"
-            title="Delete Vehicle"
+            className="px-4 py-2.5 bg-white hover:bg-red-50 rounded-xl transition-all border border-gray-100 text-xs font-bold text-red-500 flex items-center gap-2"
+            title="Refused — delete permanently"
           >
-            <Trash2 className="w-6 h-6 text-[#132540] group-hover:text-red-500 transition-colors" />
+            <X className="w-4 h-4" /> Refused
           </button>
           <button 
             onClick={onCollapse}
             className="flex-1 sm:hidden p-3 bg-white text-[#132540] rounded-xl font-bold border border-gray-200"
           >
-            Close Detail
+            Close
           </button>
         </div>
         
@@ -512,6 +570,149 @@ function WaitlistCardExpanded({
   );
 }
 
+
+// PickupModal: signature + possession photo for vehicle handover
+function PickupModal({
+  vehicle,
+  onClose,
+  onSave,
+}: {
+  vehicle: Vehicle;
+  onClose: () => void;
+  onSave: (data: { pickupSignature: string; possessionPhotoUrl?: string }) => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [isDrawing, setIsDrawing] = useState(false);
+  const [hasSig, setHasSig] = useState(false);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(vehicle.possessionPhotoUrl || null);
+  const [isSaving, setIsSaving] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  // Load existing signature if present
+  useEffect(() => {
+    if (vehicle.pickupSignature && canvasRef.current) {
+      const img = new Image();
+      img.onload = () => canvasRef.current?.getContext('2d')?.drawImage(img, 0, 0);
+      img.src = vehicle.pickupSignature;
+      setHasSig(true);
+    }
+  }, [vehicle.pickupSignature]);
+
+  const getPos = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
+    const rect = canvasRef.current!.getBoundingClientRect();
+    const scaleX = canvasRef.current!.width / rect.width;
+    const scaleY = canvasRef.current!.height / rect.height;
+    if ('touches' in e) {
+      return {
+        x: (e.touches[0].clientX - rect.left) * scaleX,
+        y: (e.touches[0].clientY - rect.top) * scaleY,
+      };
+    }
+    return { x: (e.clientX - rect.left) * scaleX, y: (e.clientY - rect.top) * scaleY };
+  };
+
+  const startDraw = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    setIsDrawing(true);
+    setHasSig(true);
+    const ctx = canvasRef.current?.getContext('2d');
+    if (ctx) { const p = getPos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); }
+  };
+  const draw = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
+    e.preventDefault();
+    if (!isDrawing) return;
+    const ctx = canvasRef.current?.getContext('2d');
+    if (ctx) { const p = getPos(e); ctx.lineTo(p.x, p.y); ctx.strokeStyle = '#132540'; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.stroke(); }
+  };
+  const endDraw = () => setIsDrawing(false);
+
+  const clearSig = () => {
+    const ctx = canvasRef.current?.getContext('2d');
+    if (ctx && canvasRef.current) { ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height); }
+    setHasSig(false);
+  };
+
+  const handlePhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => setPhotoPreview(ev.target?.result as string);
+    reader.readAsDataURL(file);
+  };
+
+  const handleSave = async () => {
+    if (!hasSig) { toast.error('Please get the customer signature first'); return; }
+    setIsSaving(true);
+    const sig = canvasRef.current?.toDataURL('image/png') || '';
+    onSave({ pickupSignature: sig, possessionPhotoUrl: photoPreview || undefined });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 space-y-5" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-black text-[#132540]">Confirm Pickup</h2>
+            <p className="text-xs text-gray-500">{vehicle.registrationNo} — {vehicle.ownerName}</p>
+          </div>
+          <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-full"><X className="w-5 h-5" /></button>
+        </div>
+
+        {/* Signature pad */}
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <label className="text-sm font-bold text-gray-700 flex items-center gap-1.5"><PenLine className="w-4 h-4" /> Customer Signature</label>
+            {hasSig && <button onClick={clearSig} className="text-xs text-red-500 hover:underline">Clear</button>}
+          </div>
+          <canvas
+            ref={canvasRef}
+            width={480}
+            height={160}
+            className="w-full border-2 border-dashed border-[#296341]/40 rounded-xl bg-gray-50 touch-none cursor-crosshair"
+            onMouseDown={startDraw}
+            onMouseMove={draw}
+            onMouseUp={endDraw}
+            onMouseLeave={endDraw}
+            onTouchStart={startDraw}
+            onTouchMove={draw}
+            onTouchEnd={endDraw}
+          />
+          {!hasSig && <p className="text-xs text-gray-400 text-center mt-1">Sign above</p>}
+        </div>
+
+        {/* Possession photo */}
+        <div>
+          <label className="text-sm font-bold text-gray-700 flex items-center gap-1.5 mb-2"><Camera className="w-4 h-4" /> Possession Photo <span className="text-gray-400 font-normal">(optional)</span></label>
+          <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhoto} />
+          {photoPreview ? (
+            <div className="relative">
+              <img src={photoPreview} alt="possession" className="w-full h-40 object-cover rounded-xl border border-gray-200" />
+              <button onClick={() => setPhotoPreview(null)} className="absolute top-2 right-2 bg-white/80 rounded-full p-1 hover:bg-white"><X className="w-4 h-4" /></button>
+            </div>
+          ) : (
+            <button onClick={() => fileRef.current?.click()} className="w-full h-24 border-2 border-dashed border-gray-200 rounded-xl flex flex-col items-center justify-center gap-2 text-gray-400 hover:border-[#296341]/40 hover:text-[#296341] transition-colors">
+              <ImagePlus className="w-6 h-6" />
+              <span className="text-xs font-bold">Tap to take / upload photo</span>
+            </button>
+          )}
+        </div>
+
+        <div className="flex gap-3 pt-2">
+          <button onClick={onClose} className="flex-1 bg-gray-100 text-gray-700 rounded-xl py-3 font-bold hover:bg-gray-200 transition-colors">Cancel</button>
+          <button
+            onClick={handleSave}
+            disabled={isSaving || !hasSig}
+            className="flex-1 bg-[#296341] text-white rounded-xl py-3 font-bold hover:bg-[#1e4a2e] transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+          >
+            {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+            Confirm Pickup
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Main Component
 export default function VehicleWaitlistPage() {
   const { apiFetch, user, isLoading: authLoading } = useAuth();
@@ -523,12 +724,28 @@ export default function VehicleWaitlistPage() {
   const [locations, setLocations] = useState<Location[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [searchQuery, setSearchQuery] = useState("");
 
-  // Voyage state
+  // Filter state
+  const [searchQuery, setSearchQuery]     = useState('');
+  const [statusFilter, setStatusFilter]   = useState<string>('');   // '' = all
+  const [pickupFilter, setPickupFilter]   = useState(false);
+  const [unpaidFilter, setUnpaidFilter]   = useState(false);
+  const [voyageFilter, setVoyageFilter]   = useState('');
+  const [locationFilter, setLocationFilter] = useState('');         // "FROM|TO"
+  const [dateFilter, setDateFilter]       = useState('');
+
+  // Status counts returned from API
+  const [statusCounts, setStatusCounts]   = useState<Record<string, number>>({});
+  const [pickupCount, setPickupCount]     = useState(0);
+
+  // Voyage / location options (returned by API alongside vehicles)
+  const [filterVoyages, setFilterVoyages] = useState<{id: string; voyageNo: number; date: string; shipName: string}[]>([]);
+  const [filterLocations, setFilterLocations] = useState<{fromLocation: string; toLocation: string}[]>([]);
+
+  // Voyage state (for add form)
   const [upcomingVoyages, setUpcomingVoyages] = useState<Voyage[]>([]);
   const [isLoadingVoyages, setIsLoadingVoyages] = useState(false);
-  const [selectedVoyageId, setSelectedVoyageId] = useState<string>("");
+  const [selectedVoyageId, setSelectedVoyageId] = useState<string>('');
 
   // Add form state
   const [newVehicle, setNewVehicle] = useState({
@@ -545,15 +762,36 @@ export default function VehicleWaitlistPage() {
     notes: '',
   });
 
-  // Fetch vehicles
-  const fetchVehicles = async (page = 1, search = searchQuery) => {
+  // Build query string from active filters
+  const buildQuery = useCallback((page: number, search: string) => {
+    const p = new URLSearchParams({ page: String(page), limit: '20' });
+    if (search)         p.set('search',   search);
+    if (statusFilter)   p.set('status',   statusFilter);
+    if (pickupFilter)   p.set('pickup',   'true');
+    if (unpaidFilter)   p.set('payment',  'UNPAID');
+    if (voyageFilter)   p.set('voyageId', voyageFilter);
+    if (locationFilter) {
+      const [from, to] = locationFilter.split('|');
+      if (from) p.set('from', from);
+      if (to)   p.set('to',   to);
+    }
+    if (dateFilter)     p.set('date', dateFilter);
+    return p.toString();
+  }, [statusFilter, pickupFilter, unpaidFilter, voyageFilter, locationFilter, dateFilter]);
+
+  // Fetch vehicles with all active filters
+  const fetchVehicles = useCallback(async (page = 1, search = searchQuery) => {
     setIsLoading(true);
     try {
-      const res = await apiFetch(`/api/vehicles?page=${page}&limit=20${search ? `&search=${encodeURIComponent(search)}` : ''}`);
+      const res = await apiFetch(`/api/vehicles?${buildQuery(page, search)}`);
       if (res.ok) {
         const data = await res.json();
         setVehicles(data.vehicles || []);
         setPagination(data.pagination);
+        setStatusCounts(data.statusCounts || {});
+        setPickupCount(data.pickupCount || 0);
+        if (data.voyages?.length)   setFilterVoyages(data.voyages);
+        if (data.locations?.length) setFilterLocations(data.locations);
       } else {
         toast.error('Failed to load vehicles');
       }
@@ -563,9 +801,9 @@ export default function VehicleWaitlistPage() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [apiFetch, buildQuery, searchQuery]);
 
-  // Fetch locations
+  // Fetch locations (for add form dropdowns)
   const fetchLocations = async () => {
     try {
       const res = await apiFetch('/api/locations');
@@ -585,14 +823,27 @@ export default function VehicleWaitlistPage() {
     }
   };
 
+  // Re-fetch when any filter or search changes
   useEffect(() => {
-    const timer = setTimeout(() => {
-      if (!authLoading && activeView === 'list') {
-        fetchVehicles(1, searchQuery);
-      }
-    }, 500);
+    if (authLoading || activeView !== 'list') return;
+    const timer = setTimeout(() => fetchVehicles(1, searchQuery), 400);
     return () => clearTimeout(timer);
-  }, [searchQuery, activeView, authLoading]);
+  }, [searchQuery, statusFilter, pickupFilter, unpaidFilter, voyageFilter, locationFilter, dateFilter, activeView, authLoading]);
+
+  // Clear all filters helper
+  const clearFilters = () => {
+    setSearchQuery('');
+    setStatusFilter('');
+    setPickupFilter(false);
+    setUnpaidFilter(false);
+    setVoyageFilter('');
+    setLocationFilter('');
+    setDateFilter('');
+  };
+
+  const hasActiveFilters = !!(searchQuery || statusFilter || pickupFilter || unpaidFilter || voyageFilter || locationFilter || dateFilter);
+
+  const totalAll = Object.values(statusCounts).reduce((s: number, n: any) => s + (n as number), 0);
 
   useEffect(() => {
     if (!authLoading) {
@@ -811,6 +1062,51 @@ export default function VehicleWaitlistPage() {
     }
   };
 
+  // Quick status advance (action buttons on card)
+  const handleQuickStatus = async (id: string, status: Vehicle['status']) => {
+    try {
+      const res = await apiFetch(`/api/vehicles/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      if (res.ok) {
+        toast.success(`Status updated to ${STATUS_CONFIG[status].label}`);
+        fetchVehicles(pagination?.page || 1);
+      } else {
+        const data = await res.json();
+        toast.error(data.error || 'Failed to update status');
+      }
+    } catch {
+      toast.error('Failed to update status');
+    }
+  };
+
+  // Soft-trash a vehicle
+  const handleTrashVehicle = async (id: string) => {
+    if (!confirm('Move this vehicle to trash?')) return;
+    try {
+      const res = await apiFetch(`/api/vehicles/${id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isTrashed: true, trashedAt: new Date().toISOString() }),
+      });
+      if (res.ok) {
+        toast.success('Vehicle moved to trash');
+        setExpandedId(null);
+        fetchVehicles(pagination?.page || 1);
+      } else {
+        const data = await res.json();
+        toast.error(data.error || 'Failed to trash vehicle');
+      }
+    } catch {
+      toast.error('Failed to trash vehicle');
+    }
+  };
+
+  // Pickup modal state
+  const [pickupVehicle, setPickupVehicle] = useState<Vehicle | null>(null);
+
   // Bulk update vehicle status
   const handleBulkStatusUpdate = async (status: Vehicle['status']) => {
     if (selectedIds.length === 0) return;
@@ -925,8 +1221,43 @@ export default function VehicleWaitlistPage() {
 
   const locationOptions = locations.map(l => ({ value: l.code, label: l.name }));
 
+  const handlePickupSave = async (data: { pickupSignature: string; possessionPhotoUrl?: string }) => {
+    if (!pickupVehicle) return;
+    try {
+      const res = await apiFetch(`/api/vehicles/${pickupVehicle.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pickupSignature: data.pickupSignature,
+          possessionPhotoUrl: data.possessionPhotoUrl,
+          pickedUpAt: new Date().toISOString(),
+          status: 'DELIVERED',
+        }),
+      });
+      if (res.ok) {
+        toast.success('Pickup confirmed!');
+        setPickupVehicle(null);
+        fetchVehicles(pagination?.page || 1);
+      } else {
+        const d = await res.json();
+        toast.error(d.error || 'Failed to save pickup');
+      }
+    } catch {
+      toast.error('Failed to save pickup');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-white">
+      {/* Pickup Modal */}
+      {pickupVehicle && (
+        <PickupModal
+          vehicle={pickupVehicle}
+          onClose={() => setPickupVehicle(null)}
+          onSave={handlePickupSave}
+        />
+      )}
+
       {/* Standardized Hero Banner */}
       <DashboardBanner 
         imageSrc={image2.src} 
@@ -1140,53 +1471,148 @@ export default function VehicleWaitlistPage() {
       {/* View Vehicle Waitlist Section */}
       {activeView === 'list' && (
         <section className="px-6 mb-8 max-w-[1200px] mx-auto">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
-            <div className="flex items-center gap-2">
-              <VehicleIcon variant="list" />
-              <h2 className="text-xl font-medium text-black uppercase">VEHICLE WAITLIST</h2>
-              <div className="ml-2 w-10 h-10 rounded-full bg-[#e4ebf4] border-2 border-[#132540] flex items-center justify-center">
-                <span className="text-lg font-bold text-[#132540]">{pagination?.total || 0}</span>
-              </div>
-            </div>
 
-            <div className="flex-1 max-w-md relative group">
-              <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-[#296341] transition-colors">
-                <Search className="w-5 h-5" />
-              </div>
+          {/* ── Status tabs ─────────────────────────────────── */}
+          <div className="flex flex-wrap gap-2 mb-4">
+            {/* All */}
+            <button
+              onClick={() => { setStatusFilter(''); setPickupFilter(false); }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${!statusFilter && !pickupFilter ? 'bg-[#132540] text-white border-[#132540]' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'}`}
+            >
+              All
+              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${!statusFilter && !pickupFilter ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'}`}>{totalAll}</span>
+            </button>
+            {/* Status tabs */}
+            {([
+              { key: 'PENDING',    label: 'Pending',    dot: 'bg-amber-500' },
+              { key: 'IN_DOCK',    label: 'In dock',    dot: 'bg-blue-600' },
+              { key: 'IN_TRANSIT', label: 'In transit', dot: 'bg-purple-600' },
+              { key: 'DELIVERED',  label: 'Delivered',  dot: 'bg-green-600' },
+              { key: 'CANCELLED',  label: 'Cancelled',  dot: 'bg-red-500' },
+            ] as const).map(({ key, label, dot }) => (
+              <button
+                key={key}
+                onClick={() => { setStatusFilter(statusFilter === key ? '' : key); setPickupFilter(false); }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${statusFilter === key && !pickupFilter ? 'bg-[#132540] text-white border-[#132540]' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'}`}
+              >
+                <span className={`w-2 h-2 rounded-full ${dot} ${statusFilter === key && !pickupFilter ? 'opacity-80' : ''}`} />
+                {label}
+                {statusCounts[key] !== undefined && (
+                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${statusFilter === key && !pickupFilter ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'}`}>
+                    {statusCounts[key]}
+                  </span>
+                )}
+              </button>
+            ))}
+            {/* Pickup confirmed tab */}
+            <button
+              onClick={() => { setPickupFilter(!pickupFilter); setStatusFilter(''); }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${pickupFilter ? 'bg-cyan-600 text-white border-cyan-600' : 'bg-cyan-50 text-cyan-700 border-cyan-200 hover:bg-cyan-100'}`}
+            >
+              <PenLine className="w-3 h-3" />
+              Pickup confirmed
+              <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${pickupFilter ? 'bg-white/20 text-white' : 'bg-cyan-100 text-cyan-700'}`}>{pickupCount}</span>
+            </button>
+          </div>
+
+          {/* ── Secondary filters ────────────────────────────── */}
+          <div className="flex flex-wrap gap-2 mb-4 items-center">
+            {/* Search */}
+            <div className="relative flex-1 min-w-[180px] max-w-xs">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
               <input
                 type="text"
-                placeholder="Search by owner, plate, or invoice..."
+                placeholder="Owner, plate, invoice..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-[#f8fafc] border border-gray-200 rounded-xl pl-11 pr-10 py-2.5 text-sm outline-none focus:bg-white focus:border-[#296341] focus:ring-4 focus:ring-[#296341]/10 transition-all"
+                className="w-full pl-8 pr-8 py-2 bg-white border border-gray-200 rounded-xl text-xs outline-none focus:border-[#296341] focus:ring-2 focus:ring-[#296341]/10 transition-all"
               />
               {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 hover:bg-gray-200 rounded-full text-gray-400 transition-colors"
-                >
-                  <X className="w-4 h-4" />
+                <button onClick={() => setSearchQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-300 hover:text-gray-500">
+                  <X className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
-            
-            <div className="flex items-center gap-4">
-              {vehicles.length > 0 && (
-                <button 
-                  onClick={toggleSelectAll}
-                  className="flex items-center gap-2 px-4 py-2 bg-[#e5f7f1] text-[#296341] rounded-lg font-bold text-sm hover:bg-[#d1f0e5] transition-colors"
-                >
-                  {selectedIds.length === vehicles.length ? (
-                    <CheckSquare className="w-5 h-5" />
-                  ) : (
-                    <Square className="w-5 h-5" />
-                  )}
-                  {selectedIds.length === vehicles.length ? 'DESELECT ALL' : 'SELECT ALL PAGE'}
-                </button>
-              )}
-            </div>
+
+            {/* Voyage filter */}
+            {filterVoyages.length > 0 && (
+              <select
+                value={voyageFilter}
+                onChange={(e) => setVoyageFilter(e.target.value)}
+                className="py-2 pl-3 pr-7 bg-white border border-gray-200 rounded-xl text-xs outline-none focus:border-[#296341] appearance-none min-w-[140px]"
+              >
+                <option value="">All voyages</option>
+                {filterVoyages.map(v => (
+                  <option key={v.id} value={v.id}>
+                    #{v.voyageNo} — {new Date(v.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {/* Location filter */}
+            {filterLocations.length > 0 && (
+              <select
+                value={locationFilter}
+                onChange={(e) => setLocationFilter(e.target.value)}
+                className="py-2 pl-3 pr-7 bg-white border border-gray-200 rounded-xl text-xs outline-none focus:border-[#296341] appearance-none min-w-[130px]"
+              >
+                <option value="">All locations</option>
+                {filterLocations.map((l, i) => (
+                  <option key={i} value={`${l.fromLocation}|${l.toLocation}`}>
+                    {l.fromLocation} → {l.toLocation}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {/* Date filter */}
+            <input
+              type="date"
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value)}
+              className="py-2 px-3 bg-white border border-gray-200 rounded-xl text-xs outline-none focus:border-[#296341] transition-all"
+              title="Filter by booking date"
+            />
+
+            {/* Unpaid toggle */}
+            <button
+              onClick={() => setUnpaidFilter(!unpaidFilter)}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition-colors ${unpaidFilter ? 'bg-red-500 text-white border-red-500' : 'bg-red-50 text-red-600 border-red-200 hover:bg-red-100'}`}
+            >
+              <CreditCard className="w-3.5 h-3.5" />
+              Unpaid only
+            </button>
+
+            {/* Clear */}
+            {hasActiveFilters && (
+              <button
+                onClick={clearFilters}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-red-200 bg-red-50 text-red-500 hover:bg-red-100 transition-colors"
+              >
+                <X className="w-3.5 h-3.5" /> Clear
+              </button>
+            )}
+
+            {/* Select all — pushed to end */}
+            {vehicles.length > 0 && (
+              <button
+                onClick={toggleSelectAll}
+                className="ml-auto flex items-center gap-1.5 px-3 py-2 bg-[#e5f7f1] text-[#296341] rounded-xl font-bold text-xs hover:bg-[#d1f0e5] transition-colors border border-[#296341]/20"
+              >
+                {selectedIds.length === vehicles.length ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />}
+                {selectedIds.length === vehicles.length ? 'Deselect all' : 'Select all'}
+              </button>
+            )}
           </div>
-          <div className="w-48 h-1 bg-[#132540] rounded-full mb-6" />
+
+          {/* Results count */}
+          <div className="flex items-center gap-2 mb-4">
+            <p className="text-xs text-gray-400 font-medium">
+              {pagination?.total ?? 0} vehicle{pagination?.total !== 1 ? 's' : ''}
+              {hasActiveFilters && ' — filtered'}
+            </p>
+          </div>
 
           {/* Loading State */}
           {isLoading ? (
@@ -1215,6 +1641,7 @@ export default function VehicleWaitlistPage() {
                     onCollapse={() => setExpandedId(null)}
                     onSave={(updates) => handleUpdateVehicle(vehicle.id, updates)}
                     onDelete={() => handleDeleteVehicle(vehicle.id)}
+                    onTrash={() => handleTrashVehicle(vehicle.id)}
                     isSubmitting={isSubmitting}
                     isSelected={selectedIds.includes(vehicle.id)}
                     onToggleSelect={(e) => {
@@ -1233,6 +1660,8 @@ export default function VehicleWaitlistPage() {
                       e.stopPropagation();
                       toggleSelect(vehicle.id);
                     }}
+                    onQuickStatus={handleQuickStatus}
+                    onConfirmPickup={(v) => setPickupVehicle(v)}
                   />
                 )
               ))}

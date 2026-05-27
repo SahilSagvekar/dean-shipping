@@ -67,6 +67,7 @@ export async function PATCH(
             "paymentStatus", "remark", "damageFound", "damageLocation",
             "deficiencyComment", "contactName", "contactEmail", "contactPhone",
             "address", "totalAmount",
+            "isTrashed", "trashedAt", "deliverySignature", "deliveryPhotoUrl", "deliveredAt", "deliveredById",
         ];
 
         const updateData: any = {};
