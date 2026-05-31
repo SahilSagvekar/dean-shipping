@@ -1,11 +1,6 @@
 // ============================================================
 // OFFLINE DATABASE (IndexedDB)
 // ============================================================
-// Two stores:
-//   "cache"  → read-only reference data (prices, locations,
-//               voyages, equipment) fetched while online
-//   "queue"  → pending write requests to replay when online
-// ============================================================
 
 export const DB_NAME = "deans-shipping-offline";
 export const DB_VERSION = 2;
@@ -38,16 +33,9 @@ export interface CachedPrice {
   from: { code: string }; to: { code: string };
 }
 export interface CachedCustomCategory { id: string; name: string; icon?: string | null; }
-
 export interface CachedEquipment {
   id: string; type: string; name: string; identifier?: string; status: string;
   location: { code: string; name: string };
-}
-
-// ── Vehicle waitlist item cached for offline use ──────────────
-export interface CacheEntry<T> {
-  data: T;
-  cachedAt: number;
 }
 
 export interface CachedVehicle {
@@ -62,7 +50,6 @@ export interface CachedVehicle {
   _pendingAdd?: boolean; _pendingUpdate?: boolean;
 }
 
-// ── Delivery item cached for offline use ──────────────────────
 export interface CachedDeliveryItem {
   id: string; type: "CARGO" | "PASSENGER"; invoiceNo: string; customerName: string;
   fromLocation: string; toLocation: string; service: string; summary: string;
@@ -73,7 +60,6 @@ export interface CachedDeliveryItem {
   _pendingDelivery?: boolean;
 }
 
-// ── DB singleton ──────────────────────────────────────────────
 let _db: IDBDatabase | null = null;
 
 function openDB(): Promise<IDBDatabase> {

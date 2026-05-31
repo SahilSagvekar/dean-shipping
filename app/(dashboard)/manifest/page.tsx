@@ -126,8 +126,8 @@ function FilterBar({
   const hasActive = Object.values(filters).some((v) => v !== "");
 
   return (
-    <div className="bg-white border border-gray-100 rounded-2xl p-4 mb-6 shadow-sm">
-      <div className="flex flex-wrap gap-3 items-center">
+    <div className="bg-white border border-gray-100 rounded-2xl p-3 sm:p-4 mb-4 sm:mb-6 shadow-sm">
+      <div className="flex flex-wrap gap-3 items-center overflow-x-auto">
         <div className="relative flex-1 min-w-[140px] max-w-[200px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <input
@@ -139,11 +139,7 @@ function FilterBar({
           />
         </div>
         <div className="relative">
-          <select
-            value={filters.week}
-            onChange={(e) => { onChange("week", e.target.value); onChange("dateFrom", ""); onChange("dateTo", ""); }}
-            className="h-10 pl-3 pr-8 bg-gray-50 border border-gray-200 rounded-xl text-[13px] font-semibold outline-none focus:border-[#296341] appearance-none cursor-pointer transition-colors"
-          >
+          <select value={filters.week} onChange={(e) => { onChange("week", e.target.value); onChange("dateFrom", ""); onChange("dateTo", ""); }} className="h-10 pl-3 pr-8 bg-gray-50 border border-gray-200 rounded-xl text-[13px] font-semibold outline-none focus:border-[#296341] appearance-none cursor-pointer transition-colors">
             {WEEK_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>
           <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400 pointer-events-none" />
@@ -232,7 +228,7 @@ function VoyageCard({ voyage, isExpanded, onToggle, isAdmin, apiFetch }: {
   return (
     <div className={`bg-white border rounded-2xl transition-all duration-200 overflow-hidden ${isExpanded ? "border-[#296341]/30 shadow-md" : "border-gray-100 hover:shadow-sm hover:border-[#296341]/20"}`}>
       <button onClick={onToggle} className="w-full flex flex-col sm:flex-row sm:items-center gap-0 text-left">
-        <div className="flex items-center gap-4 px-5 py-4 flex-1 min-w-0">
+        <div className="flex items-center gap-3 px-3 sm:px-5 py-3 sm:py-4 flex-1 min-w-0">
           <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors ${isExpanded ? "bg-[#296341]" : "bg-[#296341]/10"}`}>
             <Ship className={`w-5 h-5 ${isExpanded ? "text-white" : "text-[#296341]"}`} />
           </div>
@@ -252,14 +248,14 @@ function VoyageCard({ voyage, isExpanded, onToggle, isAdmin, apiFetch }: {
           <Calendar className="w-4 h-4 text-gray-400" />
           <span className="text-[13px] font-bold text-gray-600 whitespace-nowrap">{date}</span>
         </div>
-        <div className="flex items-center gap-5 px-5 sm:px-4 pb-4 sm:py-4 sm:border-l border-gray-100">
-          {s.cargoBookings > 0 && <div className="text-center"><p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Cargo</p><p className="text-[16px] font-black text-gray-800">{s.cargoBookings}</p></div>}
-          {s.totalPassengers > 0 && <div className="text-center"><p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Pax</p><p className="text-[16px] font-black text-purple-600">{s.totalPassengers}</p></div>}
-          {s.dry > 0 && <div className="text-center"><p className="text-[10px] text-amber-500 font-bold uppercase tracking-wide">Dry</p><p className="text-[16px] font-black text-amber-600">{s.dry}</p></div>}
-          {s.frozen > 0 && <div className="text-center"><p className="text-[10px] text-blue-400 font-bold uppercase tracking-wide">Frozen</p><p className="text-[16px] font-black text-blue-600">{s.frozen}</p></div>}
-          {s.cooler > 0 && <div className="text-center"><p className="text-[10px] text-green-500 font-bold uppercase tracking-wide">Cooler</p><p className="text-[16px] font-black text-green-600">{s.cooler}</p></div>}
-          <div className="text-center"><p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Revenue</p><p className="text-[15px] font-black text-gray-800">${s.totalAmount.toFixed(0)}</p></div>
-          {s.unpaidAmount > 0 && <div className="text-center"><p className="text-[10px] text-red-400 font-bold uppercase tracking-wide">Unpaid</p><p className="text-[15px] font-black text-red-600">${s.unpaidAmount.toFixed(0)}</p></div>}
+        <div className="flex items-center gap-4 px-4 pb-3 sm:py-4 sm:border-l border-gray-100 overflow-x-auto scrollbar-hide">
+          {s.cargoBookings > 0 && <div className="text-center flex-shrink-0"><p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Cargo</p><p className="text-[16px] font-black text-gray-800">{s.cargoBookings}</p></div>}
+          {s.totalPassengers > 0 && <div className="text-center flex-shrink-0"><p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Pax</p><p className="text-[16px] font-black text-purple-600">{s.totalPassengers}</p></div>}
+          {s.dry > 0 && <div className="text-center flex-shrink-0"><p className="text-[10px] text-amber-500 font-bold uppercase tracking-wide">Dry</p><p className="text-[16px] font-black text-amber-600">{s.dry}</p></div>}
+          {s.frozen > 0 && <div className="text-center flex-shrink-0"><p className="text-[10px] text-blue-400 font-bold uppercase tracking-wide">Frozen</p><p className="text-[16px] font-black text-blue-600">{s.frozen}</p></div>}
+          {s.cooler > 0 && <div className="text-center flex-shrink-0"><p className="text-[10px] text-green-500 font-bold uppercase tracking-wide">Cooler</p><p className="text-[16px] font-black text-green-600">{s.cooler}</p></div>}
+          <div className="text-center flex-shrink-0"><p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Revenue</p><p className="text-[15px] font-black text-gray-800">${s.totalAmount.toFixed(0)}</p></div>
+          {s.unpaidAmount > 0 && <div className="text-center flex-shrink-0"><p className="text-[10px] text-red-400 font-bold uppercase tracking-wide">Unpaid</p><p className="text-[15px] font-black text-red-600">${s.unpaidAmount.toFixed(0)}</p></div>}
         </div>
         <div className="px-5 pb-4 sm:py-4 sm:border-l border-gray-100 flex-shrink-0 flex items-center">
           <ChevronDown className={`w-5 h-5 text-gray-400 transition-transform duration-200 ${isExpanded ? "rotate-180" : ""}`} />
@@ -268,19 +264,19 @@ function VoyageCard({ voyage, isExpanded, onToggle, isAdmin, apiFetch }: {
       {isExpanded && (
         <div className="border-t border-gray-100">
           {detail && (
-            <div className="flex flex-wrap items-center gap-6 px-5 py-3 bg-gray-50 border-b border-gray-100">
-              <div className="flex gap-5 flex-1">
-                <div className="text-center"><p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Bookings</p><p className="text-lg font-black text-gray-800">{detail.summary.totalBookings}</p></div>
-                <div className="text-center"><p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Revenue</p><p className="text-lg font-black text-gray-800">${detail.summary.totalAmount?.toFixed(0)}</p></div>
-                <div className="text-center"><p className="text-[10px] text-green-500 font-bold uppercase tracking-wide">Paid</p><p className="text-lg font-black text-green-600">${detail.summary.paidAmount?.toFixed(0)}</p></div>
-                {detail.summary.unpaidAmount > 0 && <div className="text-center"><p className="text-[10px] text-red-400 font-bold uppercase tracking-wide">Unpaid</p><p className="text-lg font-black text-red-500">${detail.summary.unpaidAmount?.toFixed(0)}</p></div>}
+            <div className="flex flex-wrap items-center gap-4 sm:gap-6 px-4 sm:px-5 py-3 bg-gray-50 border-b border-gray-100">
+              <div className="flex gap-4 sm:gap-5 flex-1 overflow-x-auto">
+                <div className="text-center flex-shrink-0"><p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Bookings</p><p className="text-lg font-black text-gray-800">{detail.summary.totalBookings}</p></div>
+                <div className="text-center flex-shrink-0"><p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Revenue</p><p className="text-lg font-black text-gray-800">${detail.summary.totalAmount?.toFixed(0)}</p></div>
+                <div className="text-center flex-shrink-0"><p className="text-[10px] text-green-500 font-bold uppercase tracking-wide">Paid</p><p className="text-lg font-black text-green-600">${detail.summary.paidAmount?.toFixed(0)}</p></div>
+                {detail.summary.unpaidAmount > 0 && <div className="text-center flex-shrink-0"><p className="text-[10px] text-red-400 font-bold uppercase tracking-wide">Unpaid</p><p className="text-lg font-black text-red-500">${detail.summary.unpaidAmount?.toFixed(0)}</p></div>}
               </div>
-              <button onClick={handlePrint} className="flex items-center gap-1.5 text-[13px] font-bold text-gray-500 hover:text-gray-800 transition-colors">
+              <button onClick={handlePrint} className="flex items-center gap-1.5 text-[13px] font-bold text-gray-500 hover:text-gray-800 transition-colors flex-shrink-0">
                 <Printer className="w-4 h-4" /> Print
               </button>
             </div>
           )}
-          <div className="px-4 py-4 space-y-3">
+          <div className="px-3 sm:px-4 py-4 space-y-3">
             {isLoadingDetail ? (
               <div className="flex justify-center py-10"><Loader2 className="w-8 h-8 animate-spin text-[#296341]" /></div>
             ) : !detail ? null : detail.stops.length === 0 ? (
@@ -292,17 +288,19 @@ function VoyageCard({ voyage, isExpanded, onToggle, isAdmin, apiFetch }: {
                 const total = stop.load.length + stop.unload.length + stop.staysOnBoard.length;
                 return (
                   <div key={stop.stopOrder} className="border border-gray-100 rounded-xl overflow-hidden">
-                    <div className="bg-gray-50 px-4 py-3 flex items-center gap-3 border-b border-gray-100">
+                    <div className="bg-gray-50 px-3 sm:px-4 py-2.5 sm:py-3 flex flex-wrap items-center gap-2 sm:gap-3 border-b border-gray-100">
                       <div className="w-6 h-6 bg-[#296341] rounded-full flex items-center justify-center flex-shrink-0">
                         <span className="text-white text-[10px] font-black">{stop.stopOrder}</span>
                       </div>
                       <span className="font-black text-gray-900">{stop.location.code}</span>
-                      <span className="text-[13px] text-gray-500">{stop.location.name}</span>
-                      <span className="text-[11px] font-bold text-gray-400 uppercase">{label}</span>
+                      <span className="text-[12px] sm:text-[13px] text-gray-500">{stop.location.name}</span>
+                      <span className="text-[10px] sm:text-[11px] font-bold text-gray-400 uppercase">{label}</span>
                       <div className="flex-1" />
-                      {stop.arrivalTime && <span className="text-[11px] text-gray-400">Arr {stop.arrivalTime}</span>}
-                      {stop.departureTime && <span className="text-[11px] text-gray-400">Dep {stop.departureTime}</span>}
-                      <span className="text-[12px] font-bold text-gray-500">{total} items</span>
+                      <div className="flex items-center gap-2 text-[11px] text-gray-400 flex-shrink-0">
+                        {stop.arrivalTime && <span>Arr {stop.arrivalTime}</span>}
+                        {stop.departureTime && <span>Dep {stop.departureTime}</span>}
+                        <span className="font-bold text-gray-500">{total} items</span>
+                      </div>
                     </div>
                     <div className="py-1">
                       {total === 0 ? (
@@ -331,18 +329,24 @@ function BookingRow({ b, action, isAdmin, onTrash }: {
 }) {
   const name = b.user ? `${b.user.firstName} ${b.user.lastName}` : b.contactName || b.name || "—";
   return (
-    <div className="flex items-center gap-3 py-2.5 px-4 rounded-lg hover:bg-gray-50 transition-colors group">
-      <div className="flex-shrink-0">
-        {action === "load"   && <ArrowDown className="w-4 h-4 text-emerald-500" />}
-        {action === "unload" && <ArrowUp   className="w-4 h-4 text-amber-500" />}
-        {action === "stays"  && <Minus     className="w-4 h-4 text-blue-400" />}
+    <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3 py-2.5 px-3 sm:px-4 rounded-lg hover:bg-gray-50 transition-colors group border-b border-gray-50 last:border-0">
+      <div className="flex items-center gap-2">
+        <div className="flex-shrink-0">
+          {action === "load"   && <ArrowDown className="w-4 h-4 text-emerald-500" />}
+          {action === "unload" && <ArrowUp   className="w-4 h-4 text-amber-500" />}
+          {action === "stays"  && <Minus     className="w-4 h-4 text-blue-400" />}
+        </div>
+        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 ${b.bookingType === "CARGO" ? "bg-amber-50 text-amber-700" : "bg-purple-50 text-purple-700"}`}>{b.bookingType}</span>
+        <span className="sm:hidden font-mono text-[11px] font-bold text-gray-400 flex-shrink-0">{b.invoiceNo ?? "—"}</span>
       </div>
-      <span className="w-24 font-mono text-[12px] font-bold text-gray-500 flex-shrink-0">{b.invoiceNo ?? "—"}</span>
-      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 ${b.bookingType === "CARGO" ? "bg-amber-50 text-amber-700" : "bg-purple-50 text-purple-700"}`}>{b.bookingType}</span>
-      <span className="flex-1 text-[13px] font-medium text-gray-700 truncate">{name}</span>
-      <span className="text-[12px] text-gray-500 truncate max-w-[160px] hidden md:block">{b.itemSummary}</span>
-      <span className="text-[13px] font-bold text-gray-800 flex-shrink-0">${b.totalAmount.toFixed(0)}</span>
-      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 ${b.paymentStatus === "PAID" ? "bg-green-50 text-green-600" : "bg-red-50 text-red-500"}`}>{b.paymentStatus}</span>
+      <span className="font-mono text-[12px] font-bold text-gray-500 flex-shrink-0 w-24 hidden sm:block">{b.invoiceNo ?? "—"}</span>
+      <div className="flex-1 min-w-0 pl-6 sm:pl-0">
+        <span className="text-[12px] sm:text-[13px] font-medium text-gray-700 truncate block">{name}</span>
+        <span className="sm:hidden text-[11px] text-gray-400 truncate block">{b.itemSummary}</span>
+      </div>
+      <span className="text-[12px] text-gray-500 truncate max-w-[160px] hidden sm:block">{b.itemSummary}</span>
+      <span className="text-[13px] font-bold text-gray-800 flex-shrink-0 pl-6 sm:pl-0">${b.totalAmount.toFixed(0)}</span>
+      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 pl-6 sm:pl-0 self-start sm:self-auto ${b.paymentStatus === "PAID" ? "bg-green-50 text-green-600" : "bg-red-50 text-red-500"}`}>{b.paymentStatus}</span>
       {isAdmin && action === "unload" && onTrash && b.manifestItemId && (
         <button onClick={() => onTrash(b.manifestItemId!)} className="text-[11px] text-red-400 hover:text-red-600 font-bold opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">🗑</button>
       )}
@@ -357,7 +361,7 @@ function StopSection({ title, icon, bookings, action, isAdmin, onTrash }: {
   if (bookings.length === 0) return null;
   return (
     <div className="mb-3">
-      <div className="flex items-center gap-2 mb-1 px-4">{icon}<span className="text-[12px] font-black uppercase tracking-widest text-gray-500">{title} ({bookings.length})</span></div>
+      <div className="flex items-center gap-2 mb-1 px-3 sm:px-4">{icon}<span className="text-[12px] font-black uppercase tracking-widest text-gray-500">{title} ({bookings.length})</span></div>
       {bookings.map((b) => <BookingRow key={b.id} b={b} action={action} isAdmin={isAdmin} onTrash={onTrash} />)}
     </div>
   );
@@ -369,11 +373,8 @@ function VoyageDetailModal({ voyageId, onClose, isAdmin }: { voyageId: string; o
   const [isLoading, setIsLoading] = useState(true);
   const loadDetail = useCallback(async () => {
     setIsLoading(true);
-    try {
-      const res = await apiFetch(`/api/manifest/voyages/${voyageId}`);
-      if (res.ok) setDetail(await res.json());
-      else toast.error("Failed to load manifest");
-    } catch { toast.error("Failed to load manifest"); }
+    try { const res = await apiFetch(`/api/manifest/voyages/${voyageId}`); if (res.ok) setDetail(await res.json()); else toast.error("Failed to load manifest"); }
+    catch { toast.error("Failed to load manifest"); }
     finally { setIsLoading(false); }
   }, [voyageId, apiFetch]);
   useEffect(() => { loadDetail(); }, [loadDetail]);
@@ -395,22 +396,22 @@ function VoyageDetailModal({ voyageId, onClose, isAdmin }: { voyageId: string; o
   return (
     <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-start justify-center z-50 overflow-y-auto py-4 px-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-[900px] my-4">
-        <div className="bg-[#296341] text-white rounded-t-2xl px-6 py-5 flex items-center justify-between">
-          <div>{detail && (<><h2 className="text-2xl font-black">Voyage #{detail.voyage.voyageNo}</h2><p className="text-white/70 text-[13px] mt-0.5">{detail.voyage.shipName} · {new Date(detail.voyage.date).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })} · {detail.stops.map((s) => s.location.code).join(" → ")}</p></>)}</div>
+        <div className="bg-[#296341] text-white rounded-t-2xl px-4 sm:px-6 py-4 sm:py-5 flex items-center justify-between">
+          <div>{detail && (<><h2 className="text-xl sm:text-2xl font-black">Voyage #{detail.voyage.voyageNo}</h2><p className="text-white/70 text-[12px] sm:text-[13px] mt-0.5">{detail.voyage.shipName} · {new Date(detail.voyage.date).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })} · {detail.stops.map((s) => s.location.code).join(" → ")}</p></>)}</div>
           <div className="flex items-center gap-2">
-            <button onClick={handlePrint} className="bg-white/15 hover:bg-white/25 text-white px-4 py-2 rounded-xl font-bold text-[13px] flex items-center gap-1.5 transition-colors"><Printer className="w-4 h-4" /> Print</button>
+            <button onClick={handlePrint} className="bg-white/15 hover:bg-white/25 text-white px-3 sm:px-4 py-2 rounded-xl font-bold text-[12px] sm:text-[13px] flex items-center gap-1.5 transition-colors"><Printer className="w-4 h-4" /> Print</button>
             <button onClick={onClose} className="bg-white/15 hover:bg-white/25 text-white p-2 rounded-xl transition-colors"><X className="w-4 h-4" /></button>
           </div>
         </div>
         {detail && (
-          <div className="flex flex-wrap gap-6 px-6 py-4 bg-gray-50 border-b text-center">
-            <div><p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Bookings</p><p className="text-xl font-black text-gray-800">{detail.summary.totalBookings}</p></div>
-            <div><p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Revenue</p><p className="text-xl font-black text-gray-800">${detail.summary.totalAmount?.toFixed(0)}</p></div>
-            <div><p className="text-[10px] text-green-500 font-bold uppercase tracking-wide">Paid</p><p className="text-xl font-black text-green-600">${detail.summary.paidAmount?.toFixed(0)}</p></div>
-            <div><p className="text-[10px] text-red-400 font-bold uppercase tracking-wide">Unpaid</p><p className="text-xl font-black text-red-500">${detail.summary.unpaidAmount?.toFixed(0)}</p></div>
+          <div className="flex flex-wrap gap-4 sm:gap-6 px-4 sm:px-6 py-3 sm:py-4 bg-gray-50 border-b text-center overflow-x-auto">
+            <div className="flex-shrink-0"><p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Bookings</p><p className="text-xl font-black text-gray-800">{detail.summary.totalBookings}</p></div>
+            <div className="flex-shrink-0"><p className="text-[10px] text-gray-400 font-bold uppercase tracking-wide">Revenue</p><p className="text-xl font-black text-gray-800">${detail.summary.totalAmount?.toFixed(0)}</p></div>
+            <div className="flex-shrink-0"><p className="text-[10px] text-green-500 font-bold uppercase tracking-wide">Paid</p><p className="text-xl font-black text-green-600">${detail.summary.paidAmount?.toFixed(0)}</p></div>
+            <div className="flex-shrink-0"><p className="text-[10px] text-red-400 font-bold uppercase tracking-wide">Unpaid</p><p className="text-xl font-black text-red-500">${detail.summary.unpaidAmount?.toFixed(0)}</p></div>
           </div>
         )}
-        <div className="px-4 py-4 space-y-4 max-h-[65vh] overflow-y-auto">
+        <div className="px-3 sm:px-4 py-4 space-y-4 max-h-[65vh] overflow-y-auto">
           {isLoading ? (
             <div className="flex justify-center py-16"><Loader2 className="w-10 h-10 animate-spin text-[#296341]" /></div>
           ) : !detail ? null : detail.stops.length === 0 ? (
@@ -422,10 +423,17 @@ function VoyageDetailModal({ voyageId, onClose, isAdmin }: { voyageId: string; o
               const total = stop.load.length + stop.unload.length + stop.staysOnBoard.length;
               return (
                 <div key={stop.stopOrder} className="border border-gray-100 rounded-xl overflow-hidden">
-                  <div className="bg-gray-50 px-4 py-3 flex items-center gap-3 border-b border-gray-100">
+                  <div className="bg-gray-50 px-3 sm:px-4 py-2.5 sm:py-3 flex flex-wrap items-center gap-2 sm:gap-3 border-b border-gray-100">
                     <div className="w-7 h-7 bg-[#296341] rounded-full flex items-center justify-center flex-shrink-0"><span className="text-white text-[11px] font-black">{stop.stopOrder}</span></div>
-                    <div className="flex-1 min-w-0"><span className="font-black text-gray-900">{stop.location.code}</span><span className="text-gray-400 mx-1">·</span><span className="text-[13px] text-gray-600">{stop.location.name}</span><span className="ml-2 text-[11px] font-bold text-gray-400 uppercase">{label}</span></div>
-                    <div className="flex items-center gap-3 text-[12px] text-gray-400">{stop.arrivalTime && <span>Arr {stop.arrivalTime}</span>}{stop.departureTime && <span>Dep {stop.departureTime}</span>}<span className="font-bold text-gray-600">{total} items</span></div>
+                    <span className="font-black text-gray-900">{stop.location.code}</span>
+                    <span className="text-[12px] sm:text-[13px] text-gray-600">{stop.location.name}</span>
+                    <span className="text-[10px] sm:text-[11px] font-bold text-gray-400 uppercase">{label}</span>
+                    <div className="flex-1" />
+                    <div className="flex items-center gap-2 sm:gap-3 text-[11px] sm:text-[12px] text-gray-400 flex-shrink-0">
+                      {stop.arrivalTime && <span>Arr {stop.arrivalTime}</span>}
+                      {stop.departureTime && <span>Dep {stop.departureTime}</span>}
+                      <span className="font-bold text-gray-600">{total} items</span>
+                    </div>
                   </div>
                   <div className="py-1">
                     {total === 0 ? <p className="text-center py-4 text-[12px] text-gray-400 italic">No activity</p> : (
@@ -458,10 +466,7 @@ function DeliveryModal({ item, onClose, onSave }: {
   const [isSaving, setIsSaving] = React.useState(false);
   React.useEffect(() => {
     if (item.deliverySignature && canvasRef.current) {
-      const img = new Image();
-      img.onload = () => canvasRef.current?.getContext("2d")?.drawImage(img, 0, 0);
-      img.src = item.deliverySignature;
-      setHasSig(true);
+      const img = new Image(); img.onload = () => canvasRef.current?.getContext("2d")?.drawImage(img, 0, 0); img.src = item.deliverySignature; setHasSig(true);
     }
   }, [item.deliverySignature]);
   const getPos = (e: any) => { const rect = canvasRef.current!.getBoundingClientRect(); const sx = canvasRef.current!.width / rect.width; const sy = canvasRef.current!.height / rect.height; if (e.touches) return { x: (e.touches[0].clientX - rect.left) * sx, y: (e.touches[0].clientY - rect.top) * sy }; return { x: (e.clientX - rect.left) * sx, y: (e.clientY - rect.top) * sy }; };
@@ -472,8 +477,8 @@ function DeliveryModal({ item, onClose, onSave }: {
   const handlePhoto = (e: React.ChangeEvent<HTMLInputElement>) => { const file = e.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = (ev) => setPhotoPreview(ev.target?.result as string); reader.readAsDataURL(file); };
   const handleSave = async () => { if (!hasSig) { toast.error("Customer signature is required"); return; } setIsSaving(true); const sig = canvasRef.current?.toDataURL("image/png") || ""; onSave({ deliverySignature: sig, deliveryPhotoUrl: photoPreview || undefined }); };
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={onClose}>
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 space-y-5" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-3 sm:p-4" onClick={onClose}>
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-4 sm:p-6 space-y-4 sm:space-y-5 max-h-[95vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <div><h2 className="text-lg font-black text-[#132540]">Confirm Delivery</h2><p className="text-xs text-gray-500 mt-0.5">{item.invoiceNo} — {item.customerName} — {item.fromLocation} → {item.toLocation}</p></div>
           <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-full transition-colors"><X className="w-5 h-5" /></button>
@@ -490,9 +495,11 @@ function DeliveryModal({ item, onClose, onSave }: {
           <label className="text-sm font-bold text-gray-700 flex items-center gap-1.5 mb-2"><Camera className="w-4 h-4" /> Item Photo <span className="text-gray-400 font-normal ml-1">(optional)</span></label>
           <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhoto} />
           {photoPreview ? (
-            <div className="relative"><img src={photoPreview} alt="item" className="w-full h-40 object-cover rounded-xl border border-gray-200" /><button onClick={() => setPhotoPreview(null)} className="absolute top-2 right-2 bg-white/80 rounded-full p-1 hover:bg-white"><X className="w-4 h-4" /></button></div>
+            <div className="relative"><img src={photoPreview} alt="item" className="w-full h-36 sm:h-40 object-cover rounded-xl border border-gray-200" /><button onClick={() => setPhotoPreview(null)} className="absolute top-2 right-2 bg-white/80 rounded-full p-1 hover:bg-white"><X className="w-4 h-4" /></button></div>
           ) : (
-            <button onClick={() => fileRef.current?.click()} className="w-full h-24 border-2 border-dashed border-gray-200 rounded-xl flex flex-col items-center justify-center gap-2 text-gray-400 hover:border-[#296341]/40 hover:text-[#296341] transition-colors"><ImagePlus className="w-6 h-6" /><span className="text-xs font-bold">Take / upload photo of item</span></button>
+            <button onClick={() => fileRef.current?.click()} className="w-full h-20 sm:h-24 border-2 border-dashed border-gray-200 rounded-xl flex flex-col items-center justify-center gap-2 text-gray-400 hover:border-[#296341]/40 hover:text-[#296341] transition-colors">
+              <ImagePlus className="w-6 h-6" /><span className="text-xs font-bold">Take / upload photo of item</span>
+            </button>
           )}
         </div>
         <div className="flex gap-3 pt-2">
@@ -505,10 +512,6 @@ function DeliveryModal({ item, onClose, onSave }: {
     </div>
   );
 }
-
-// ─────────────────────────────────────────────────────────────
-// DELIVERY TAB — offline-capable
-// ─────────────────────────────────────────────────────────────
 
 const DELIVERY_CACHE_KEY = "manifest-deliveries";
 
@@ -526,10 +529,7 @@ async function saveDeliveryCache(entry: DeliveryCacheEntry): Promise<void> {
   try { await cacheSet(DELIVERY_CACHE_KEY, entry); } catch { /* non-fatal */ }
 }
 
-function filterDeliveryItems(
-  items: CachedDeliveryItem[],
-  opts: { search: string; voyageFilter: string; locationFilter: string; statusTab: "pending" | "delivered" | "all"; typeFilter: "" | "CARGO" | "PASSENGER"; unpaidOnly: boolean; }
-): CachedDeliveryItem[] {
+function filterDeliveryItems(items: CachedDeliveryItem[], opts: { search: string; voyageFilter: string; locationFilter: string; statusTab: "pending" | "delivered" | "all"; typeFilter: "" | "CARGO" | "PASSENGER"; unpaidOnly: boolean; }): CachedDeliveryItem[] {
   const { search, voyageFilter, locationFilter, statusTab, typeFilter, unpaidOnly } = opts;
   return items.filter((item) => {
     if (typeFilter && item.type !== typeFilter) return false;
@@ -561,7 +561,6 @@ function DeliveryTab({ apiFetch }: { apiFetch: any }) {
   const [unpaidOnly, setUnpaidOnly]         = React.useState(false);
   const [deliveryTarget, setDeliveryTarget] = React.useState<any | null>(null);
 
-  // Online/offline tracking
   React.useEffect(() => {
     const up = () => setIsOffline(false), down = () => setIsOffline(true);
     setIsOffline(!navigator.onLine);
@@ -569,7 +568,6 @@ function DeliveryTab({ apiFetch }: { apiFetch: any }) {
     return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
   }, []);
 
-  // Re-filter from cache when offline + filter state changes
   React.useEffect(() => {
     if (!fromCache) return;
     setIsLoading(true);
@@ -580,10 +578,9 @@ function DeliveryTab({ apiFetch }: { apiFetch: any }) {
     setIsLoading(false);
   }, [fromCache, allCachedItems, search, voyageFilter, locationFilter, statusTab, typeFilter, unpaidOnly]);
 
-  // load — network only; bails immediately if offline + cache already loaded
   const load = React.useCallback(async () => {
     if (!navigator.onLine) {
-      if (allCachedItems.length > 0) return; // filter effect handles re-filtering
+      if (allCachedItems.length > 0) return;
       setIsLoading(true);
       try {
         const cached = await loadDeliveryCache();
@@ -596,10 +593,10 @@ function DeliveryTab({ apiFetch }: { apiFetch: any }) {
     setIsLoading(true);
     try {
       const params = new URLSearchParams();
-      if (search)         params.set("search",   search);
-      if (voyageFilter)   params.set("voyageId", voyageFilter);
-      if (typeFilter)     params.set("type",     typeFilter);
-      if (unpaidOnly)     params.set("unpaid",   "true");
+      if (search) params.set("search", search);
+      if (voyageFilter) params.set("voyageId", voyageFilter);
+      if (typeFilter) params.set("type", typeFilter);
+      if (unpaidOnly) params.set("unpaid", "true");
       if (locationFilter) { const [from, to] = locationFilter.split("|"); if (from) params.set("from", from); if (to) params.set("to", to); }
       if (statusTab === "all" || statusTab === "delivered") params.set("delivered", "true");
       const res = await apiFetch(`/api/manifest/deliveries?${params}`);
@@ -621,19 +618,9 @@ function DeliveryTab({ apiFetch }: { apiFetch: any }) {
     } finally { setIsLoading(false); }
   }, [apiFetch, search, voyageFilter, locationFilter, statusTab, typeFilter, unpaidOnly, allCachedItems.length]);
 
-  // Filter changes — skip when offline + cached
-  React.useEffect(() => {
-    if (!navigator.onLine && fromCache) return;
-    load();
-  }, [search, voyageFilter, locationFilter, statusTab, typeFilter, unpaidOnly]); // eslint-disable-line
-
-  // Mount
+  React.useEffect(() => { if (!navigator.onLine && fromCache) return; load(); }, [search, voyageFilter, locationFilter, statusTab, typeFilter, unpaidOnly]); // eslint-disable-line
   React.useEffect(() => { load(); }, []); // eslint-disable-line
-
-  // Back online
-  React.useEffect(() => {
-    if (!isOffline) { setFromCache(false); setAllCachedItems([]); load(); }
-  }, [isOffline]); // eslint-disable-line
+  React.useEffect(() => { if (!isOffline) { setFromCache(false); setAllCachedItems([]); load(); } }, [isOffline]); // eslint-disable-line
 
   const handleSave = async (data: { deliverySignature: string; deliveryPhotoUrl?: string }) => {
     if (!deliveryTarget) return;
@@ -664,13 +651,14 @@ function DeliveryTab({ apiFetch }: { apiFetch: any }) {
       {deliveryTarget && <DeliveryModal item={deliveryTarget} onClose={() => setDeliveryTarget(null)} onSave={handleSave} />}
 
       {isOffline && (
-        <div className="flex items-center gap-2 mb-4 px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-700 text-[13px] font-bold">
+        <div className="flex items-center gap-2 mb-4 px-3 sm:px-4 py-2.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-700 text-[12px] sm:text-[13px] font-bold">
           <span>📴</span><span>Offline — showing cached data.</span>
           {fromCache && <span className="font-normal text-amber-600 ml-1">Confirmations will sync when back online.</span>}
           {!fromCache && <span className="font-normal text-amber-600 ml-1">No cached data available yet.</span>}
         </div>
       )}
 
+      {/* Status tabs */}
       <div className="flex gap-2 mb-4 flex-wrap">
         <button onClick={() => setStatusTab("pending")} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-bold border transition-colors ${statusTab === "pending" ? "bg-amber-500 text-white border-amber-500" : "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"}`}>
           Pending <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${statusTab === "pending" ? "bg-white/25 text-white" : "bg-amber-100 text-amber-700"}`}>{pendingCount}</span>
@@ -681,26 +669,27 @@ function DeliveryTab({ apiFetch }: { apiFetch: any }) {
         <button onClick={() => setStatusTab("all")} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-bold border transition-colors ${statusTab === "all" ? "bg-[#132540] text-white border-[#132540]" : "bg-white text-gray-600 border-gray-200 hover:border-gray-300"}`}>All</button>
       </div>
 
+      {/* Secondary filters */}
       <div className="flex flex-wrap gap-2 mb-4 items-center">
-        <div className="relative flex-1 min-w-[180px]">
+        <div className="relative flex-1 min-w-[160px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Invoice, customer name..." className="w-full pl-8 pr-8 py-2 bg-white border border-gray-200 rounded-xl text-[13px] outline-none focus:border-[#296341] focus:ring-2 focus:ring-[#296341]/10" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Invoice, customer..." className="w-full pl-8 pr-8 py-2 bg-white border border-gray-200 rounded-xl text-[12px] sm:text-[13px] outline-none focus:border-[#296341] focus:ring-2 focus:ring-[#296341]/10" />
           {search && <button onClick={() => setSearch("")} className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-300 hover:text-gray-500"><X className="w-3.5 h-3.5" /></button>}
         </div>
-        <select value={voyageFilter} onChange={(e) => setVoyageFilter(e.target.value)} className="bg-white border border-gray-200 rounded-xl px-3 py-2 text-[13px] outline-none focus:border-[#296341] min-w-[150px]">
+        <select value={voyageFilter} onChange={(e) => setVoyageFilter(e.target.value)} className="bg-white border border-gray-200 rounded-xl px-3 py-2 text-[12px] sm:text-[13px] outline-none focus:border-[#296341] min-w-[130px] sm:min-w-[150px]">
           <option value="">All voyages</option>
           {voyages.map((v: any) => <option key={v.id} value={v.id}>#{v.voyageNo} — {new Date(v.date).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}</option>)}
         </select>
         {locationPairs.length > 0 && (
-          <select value={locationFilter} onChange={(e) => setLocationFilter(e.target.value)} className="bg-white border border-gray-200 rounded-xl px-3 py-2 text-[13px] outline-none focus:border-[#296341] min-w-[130px]">
+          <select value={locationFilter} onChange={(e) => setLocationFilter(e.target.value)} className="bg-white border border-gray-200 rounded-xl px-3 py-2 text-[12px] sm:text-[13px] outline-none focus:border-[#296341] min-w-[120px] sm:min-w-[130px]">
             <option value="">All locations</option>
             {locationPairs.map((l, i) => <option key={i} value={`${l.fromLocation}|${l.toLocation}`}>{l.fromLocation} → {l.toLocation}</option>)}
           </select>
         )}
-        <button onClick={() => setTypeFilter(typeFilter === "CARGO" ? "" : "CARGO")} className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12px] font-bold border transition-colors ${typeFilter === "CARGO" ? "bg-blue-600 text-white border-blue-600" : "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100"}`}><Package className="w-3.5 h-3.5" /> Cargo</button>
-        <button onClick={() => setTypeFilter(typeFilter === "PASSENGER" ? "" : "PASSENGER")} className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12px] font-bold border transition-colors ${typeFilter === "PASSENGER" ? "bg-purple-600 text-white border-purple-600" : "bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100"}`}><Users className="w-3.5 h-3.5" /> Passenger</button>
-        <button onClick={() => setUnpaidOnly(!unpaidOnly)} className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12px] font-bold border transition-colors ${unpaidOnly ? "bg-red-500 text-white border-red-500" : "bg-red-50 text-red-600 border-red-200 hover:bg-red-100"}`}>Unpaid</button>
-        {hasFilters && <button onClick={() => { setSearch(""); setVoyageFilter(""); setLocationFilter(""); setTypeFilter(""); setUnpaidOnly(false); }} className="flex items-center gap-1 px-3 py-2 rounded-xl text-[12px] font-bold border border-red-200 bg-red-50 text-red-500 hover:bg-red-100 transition-colors"><X className="w-3.5 h-3.5" /> Clear</button>}
+        <button onClick={() => setTypeFilter(typeFilter === "CARGO" ? "" : "CARGO")} className={`flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-[12px] font-bold border transition-colors ${typeFilter === "CARGO" ? "bg-blue-600 text-white border-blue-600" : "bg-blue-50 text-blue-700 border-blue-200 hover:bg-blue-100"}`}><Package className="w-3.5 h-3.5" /> Cargo</button>
+        <button onClick={() => setTypeFilter(typeFilter === "PASSENGER" ? "" : "PASSENGER")} className={`flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-[12px] font-bold border transition-colors ${typeFilter === "PASSENGER" ? "bg-purple-600 text-white border-purple-600" : "bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100"}`}><Users className="w-3.5 h-3.5" /> Pax</button>
+        <button onClick={() => setUnpaidOnly(!unpaidOnly)} className={`flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-[12px] font-bold border transition-colors ${unpaidOnly ? "bg-red-500 text-white border-red-500" : "bg-red-50 text-red-600 border-red-200 hover:bg-red-100"}`}>Unpaid</button>
+        {hasFilters && <button onClick={() => { setSearch(""); setVoyageFilter(""); setLocationFilter(""); setTypeFilter(""); setUnpaidOnly(false); }} className="flex items-center gap-1 px-2.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-[12px] font-bold border border-red-200 bg-red-50 text-red-500 hover:bg-red-100 transition-colors"><X className="w-3.5 h-3.5" /> Clear</button>}
       </div>
 
       <p className="text-[12px] text-gray-400 font-medium mb-3">{items.length} item{items.length !== 1 ? "s" : ""}{hasFilters && " — filtered"}</p>
@@ -708,40 +697,64 @@ function DeliveryTab({ apiFetch }: { apiFetch: any }) {
       {isLoading ? (
         <div className="flex justify-center py-20"><Loader2 className="w-10 h-10 animate-spin text-[#296341]" /></div>
       ) : items.length === 0 ? (
-        <div className="text-center py-20 bg-white rounded-2xl border border-gray-100">
-          <PackageCheck className="w-14 h-14 mx-auto mb-4 text-gray-200" />
-          <p className="text-lg font-bold text-gray-600">{statusTab === "pending" ? "All deliveries confirmed" : "No items found"}</p>
-          <p className="text-[13px] text-gray-400 mt-1">{hasFilters ? "Try removing some filters" : statusTab === "pending" ? "Nothing left to deliver" : ""}</p>
+        <div className="text-center py-16 sm:py-20 bg-white rounded-2xl border border-gray-100">
+          <PackageCheck className="w-12 h-12 sm:w-14 sm:h-14 mx-auto mb-4 text-gray-200" />
+          <p className="text-base sm:text-lg font-bold text-gray-600">{statusTab === "pending" ? "All deliveries confirmed" : "No items found"}</p>
+          <p className="text-[12px] sm:text-[13px] text-gray-400 mt-1">{hasFilters ? "Try removing some filters" : statusTab === "pending" ? "Nothing left to deliver" : ""}</p>
         </div>
       ) : (
         <div className="space-y-2">
           {items.map((item: any) => (
-            <div key={item.id} className={`border rounded-xl p-4 flex items-center gap-4 transition-colors ${item.deliveredAt ? "bg-green-50 border-green-200" : "bg-white border-gray-100 hover:border-gray-200"}`}>
-              <span className={`flex-shrink-0 px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-tight ${item.type === "CARGO" ? "bg-blue-50 text-blue-700" : "bg-purple-50 text-purple-700"}`}>{item.type === "CARGO" ? "Cargo" : "Pax"}</span>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-bold text-[13px] text-gray-900">{item.invoiceNo}</span>
-                  <span className="text-[12px] text-gray-400">·</span>
-                  <span className="text-[13px] text-gray-700">{item.customerName}</span>
-                  {item.voyageNo && <span className="text-[11px] text-gray-400 bg-gray-50 px-2 py-0.5 rounded-full">Voyage #{item.voyageNo}</span>}
-                  {item.paymentStatus === "UNPAID" && <span className="text-[10px] font-bold bg-red-50 text-red-500 px-2 py-0.5 rounded-full">Unpaid</span>}
+            <div key={item.id} className={`border rounded-xl p-3 sm:p-4 transition-colors ${item.deliveredAt ? "bg-green-50 border-green-200" : "bg-white border-gray-100 hover:border-gray-200"}`}>
+              {/* Mobile layout */}
+              <div className="flex items-start gap-2 sm:hidden">
+                <span className={`flex-shrink-0 mt-0.5 px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-tight ${item.type === "CARGO" ? "bg-blue-50 text-blue-700" : "bg-purple-50 text-purple-700"}`}>{item.type === "CARGO" ? "Cargo" : "Pax"}</span>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-bold text-[12px] text-gray-900">{item.invoiceNo}</span>
+                    <span className="text-[12px] text-gray-700 truncate">{item.customerName}</span>
+                    {item.paymentStatus === "UNPAID" && <span className="text-[10px] font-bold bg-red-50 text-red-500 px-1.5 py-0.5 rounded-full">Unpaid</span>}
+                  </div>
+                  <p className="text-[11px] text-gray-400 mt-0.5">{item.fromLocation} → {item.toLocation}</p>
+                  {item.voyageNo && <p className="text-[11px] text-gray-400">Voyage #{item.voyageNo}</p>}
+                  {item.deliveredAt && <p className="text-[10px] text-green-600 font-bold mt-0.5">{(item as any)._pendingDelivery ? "⏳ Pending sync" : `✓ ${new Date(item.deliveredAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}`}</p>}
                 </div>
-                <p className="text-[12px] text-gray-500 mt-0.5">{item.fromLocation} → {item.toLocation} — {item.summary}</p>
-                {item.deliveredAt && (
-                  <p className="text-[11px] text-green-600 font-bold mt-0.5">
-                    {(item as any)._pendingDelivery ? "⏳ Pending sync — will confirm when online" : `Delivered ${new Date(item.deliveredAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })} · ${new Date(item.deliveredAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`}
-                  </p>
+                <div className="flex-shrink-0">
+                  {item.deliveredAt ? (
+                    <button onClick={() => setDeliveryTarget(item)} disabled={!!(item as any)._pendingDelivery} className="flex items-center gap-1 px-2.5 py-1.5 bg-white text-green-700 border border-green-200 rounded-lg text-[11px] font-bold disabled:opacity-40">
+                      <CheckCircle2 className="w-3 h-3" />{(item as any)._pendingDelivery ? "Queued" : "Proof"}
+                    </button>
+                  ) : (
+                    <button onClick={() => setDeliveryTarget(item)} className="flex items-center gap-1 px-2.5 py-1.5 bg-[#296341] text-white rounded-lg text-[11px] font-bold">
+                      <PenLine className="w-3 h-3" /> Confirm
+                    </button>
+                  )}
+                </div>
+              </div>
+              {/* Desktop layout */}
+              <div className="hidden sm:flex items-center gap-4">
+                <span className={`flex-shrink-0 px-2 py-1 rounded-lg text-[10px] font-black uppercase tracking-tight ${item.type === "CARGO" ? "bg-blue-50 text-blue-700" : "bg-purple-50 text-purple-700"}`}>{item.type === "CARGO" ? "Cargo" : "Pax"}</span>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-bold text-[13px] text-gray-900">{item.invoiceNo}</span>
+                    <span className="text-[12px] text-gray-400">·</span>
+                    <span className="text-[13px] text-gray-700">{item.customerName}</span>
+                    {item.voyageNo && <span className="text-[11px] text-gray-400 bg-gray-50 px-2 py-0.5 rounded-full">Voyage #{item.voyageNo}</span>}
+                    {item.paymentStatus === "UNPAID" && <span className="text-[10px] font-bold bg-red-50 text-red-500 px-2 py-0.5 rounded-full">Unpaid</span>}
+                  </div>
+                  <p className="text-[12px] text-gray-500 mt-0.5">{item.fromLocation} → {item.toLocation} — {item.summary}</p>
+                  {item.deliveredAt && <p className="text-[11px] text-green-600 font-bold mt-0.5">{(item as any)._pendingDelivery ? "⏳ Pending sync — will confirm when online" : `Delivered ${new Date(item.deliveredAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })} · ${new Date(item.deliveredAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`}</p>}
+                </div>
+                {item.deliveredAt ? (
+                  <button onClick={() => setDeliveryTarget(item)} disabled={!!(item as any)._pendingDelivery} className="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 bg-white text-green-700 border border-green-200 rounded-xl text-[12px] font-bold hover:bg-green-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> {(item as any)._pendingDelivery ? "Queued" : "View proof"}
+                  </button>
+                ) : (
+                  <button onClick={() => setDeliveryTarget(item)} className="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 bg-[#296341] text-white rounded-xl text-[12px] font-bold hover:bg-[#1e4a2e] transition-colors">
+                    <PenLine className="w-3.5 h-3.5" /> Confirm
+                  </button>
                 )}
               </div>
-              {item.deliveredAt ? (
-                <button onClick={() => setDeliveryTarget(item)} disabled={!!(item as any)._pendingDelivery} className="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 bg-white text-green-700 border border-green-200 rounded-xl text-[12px] font-bold hover:bg-green-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> {(item as any)._pendingDelivery ? "Queued" : "View proof"}
-                </button>
-              ) : (
-                <button onClick={() => setDeliveryTarget(item)} className="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 bg-[#296341] text-white rounded-xl text-[12px] font-bold hover:bg-[#1e4a2e] transition-colors">
-                  <PenLine className="w-3.5 h-3.5" /> Confirm
-                </button>
-              )}
             </div>
           ))}
         </div>
@@ -762,14 +775,16 @@ function TrashTab({ apiFetch }: { apiFetch: any }) {
     <div className="space-y-2">
       <p className="text-[13px] text-gray-400 mb-4">{items.length} item{items.length !== 1 ? "s" : ""} — stored in database, hidden from manifests</p>
       {items.map((item: any) => (
-        <div key={item.id} className="bg-white border border-red-100 rounded-xl p-4 flex items-center justify-between gap-4">
+        <div key={item.id} className="bg-white border border-red-100 rounded-xl p-3 sm:p-4 flex items-center justify-between gap-3 sm:gap-4">
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-1"><span className="text-[11px] font-black bg-red-50 text-red-500 px-2 py-0.5 rounded-full">TRASHED</span><span className="font-bold text-gray-800">{item.invoiceNo}</span>{item.voyage && <span className="text-[12px] text-gray-400">Voyage #{item.voyage.voyageNo}</span>}</div>
-            <p className="text-[13px] text-gray-600">{item.senderName} → {item.receiverName || "—"}</p>
-            <p className="text-[12px] text-gray-400 truncate">{item.itemDetails}</p>
+            <div className="flex items-center gap-2 mb-1 flex-wrap"><span className="text-[11px] font-black bg-red-50 text-red-500 px-2 py-0.5 rounded-full">TRASHED</span><span className="font-bold text-gray-800">{item.invoiceNo}</span>{item.voyage && <span className="text-[12px] text-gray-400">Voyage #{item.voyage.voyageNo}</span>}</div>
+            <p className="text-[12px] sm:text-[13px] text-gray-600">{item.senderName} → {item.receiverName || "—"}</p>
+            <p className="text-[11px] sm:text-[12px] text-gray-400 truncate">{item.itemDetails}</p>
             {item.trashedAt && <p className="text-[11px] text-gray-300 mt-1">Trashed {new Date(item.trashedAt).toLocaleDateString("en-GB")}</p>}
           </div>
-          <button onClick={() => restore(item.id)} className="flex-shrink-0 bg-green-50 hover:bg-green-100 text-green-700 border border-green-200 px-4 py-2 rounded-lg font-bold text-[13px] flex items-center gap-1.5 transition-colors"><RotateCcw className="w-3.5 h-3.5" /> Restore</button>
+          <button onClick={() => restore(item.id)} className="flex-shrink-0 bg-green-50 hover:bg-green-100 text-green-700 border border-green-200 px-3 sm:px-4 py-2 rounded-lg font-bold text-[12px] sm:text-[13px] flex items-center gap-1.5 transition-colors">
+            <RotateCcw className="w-3.5 h-3.5" /> Restore
+          </button>
         </div>
       ))}
     </div>
@@ -807,23 +822,39 @@ export default function ManifestPage() {
 
   useEffect(() => { if (activeTab === "voyages") fetchVoyages(1); }, [filters, activeTab]);
 
+  // Warm delivery cache on mount (background, non-blocking)
+  useEffect(() => {
+    if (!navigator.onLine) return;
+    const warm = async () => {
+      try {
+        const res = await apiFetch("/api/manifest/deliveries?delivered=true");
+        if (res.ok) { const data = await res.json(); await saveDeliveryCache({ items: data.items ?? [], voyages: data.voyages ?? [], locationPairs: data.locationPairs ?? [], cachedAt: Date.now() }); }
+      } catch { /* best effort */ }
+    };
+    const t = setTimeout(warm, 1500);
+    return () => clearTimeout(t);
+  }, []); // eslint-disable-line
+
   return (
     <div className="min-h-screen bg-[#f8faf9]">
-      <div className="bg-[#132540] px-6 py-8 mb-6">
-        <div className="max-w-[1100px] mx-auto flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center"><Ship className="w-6 h-6 text-white" /></div>
-            <div><h1 className="text-2xl font-black text-white tracking-tight">Freight Manifest</h1><p className="text-white/50 text-[13px]">{user?.firstName} {user?.lastName}</p></div>
+      <div className="bg-[#132540] px-4 sm:px-6 py-4 sm:py-8 mb-4 sm:mb-6">
+        <div className="max-w-[1100px] mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3 sm:gap-4">
+            <div className="w-10 h-10 sm:w-12 sm:h-12 bg-white/10 rounded-2xl flex items-center justify-center flex-shrink-0"><Ship className="w-5 h-5 sm:w-6 sm:h-6 text-white" /></div>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">Freight Manifest</h1>
+              <p className="text-white/50 text-[12px] sm:text-[13px]">{user?.firstName} {user?.lastName}</p>
+            </div>
           </div>
-          <div className="flex items-center gap-1 bg-white/10 rounded-xl p-1">
-            <button onClick={() => setActiveTab("voyages")} className={`px-4 py-2 rounded-lg font-bold text-[13px] transition-colors ${activeTab === "voyages" ? "bg-white text-[#132540]" : "text-white/70 hover:text-white"}`}>Voyages</button>
-            <button onClick={() => setActiveTab("deliveries")} className={`px-4 py-2 rounded-lg font-bold text-[13px] transition-colors flex items-center gap-1.5 ${activeTab === "deliveries" ? "bg-[#296341] text-white" : "text-white/70 hover:text-white"}`}><ClipboardCheck className="w-3.5 h-3.5" /> Deliveries</button>
-            {isAdmin && <button onClick={() => setActiveTab("trash")} className={`px-4 py-2 rounded-lg font-bold text-[13px] transition-colors ${activeTab === "trash" ? "bg-red-500 text-white" : "text-white/70 hover:text-white"}`}>🗑 Trash</button>}
+          <div className="flex items-center gap-1 bg-white/10 rounded-xl p-1 overflow-x-auto w-full sm:w-auto">
+            <button onClick={() => setActiveTab("voyages")} className={`px-3 sm:px-4 py-2 rounded-lg font-bold text-[12px] sm:text-[13px] transition-colors whitespace-nowrap ${activeTab === "voyages" ? "bg-white text-[#132540]" : "text-white/70 hover:text-white"}`}>Voyages</button>
+            <button onClick={() => setActiveTab("deliveries")} className={`px-3 sm:px-4 py-2 rounded-lg font-bold text-[12px] sm:text-[13px] transition-colors flex items-center gap-1 sm:gap-1.5 whitespace-nowrap ${activeTab === "deliveries" ? "bg-[#296341] text-white" : "text-white/70 hover:text-white"}`}><ClipboardCheck className="w-3 sm:w-3.5 h-3 sm:h-3.5" /> Deliveries</button>
+            {isAdmin && <button onClick={() => setActiveTab("trash")} className={`px-3 sm:px-4 py-2 rounded-lg font-bold text-[12px] sm:text-[13px] transition-colors whitespace-nowrap ${activeTab === "trash" ? "bg-red-500 text-white" : "text-white/70 hover:text-white"}`}>🗑 Trash</button>}
           </div>
         </div>
       </div>
 
-      <div className="max-w-[1100px] mx-auto px-4 sm:px-6">
+      <div className="max-w-[1100px] mx-auto px-3 sm:px-6">
         {activeTab === "trash" && isAdmin ? (
           <TrashTab apiFetch={apiFetch} />
         ) : activeTab === "deliveries" ? (
