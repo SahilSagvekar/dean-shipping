@@ -1138,10 +1138,10 @@ export default function ManifestPage() {
   useEffect(() => { if (activeTab === "voyages") fetchVoyages(1); }, [filters, activeTab]);
 
   return (
-    <div className="min-h-screen bg-[#f8faf9]">
+    <div className="min-h-screen bg-[#f8faf9] -mx-4 sm:-mx-6 lg:-mx-8 -mt-6 -mb-20 lg:-mb-0">
       {/* Page Header */}
-      <div className="bg-[#132540] px-6 py-8 mb-6">
-        <div className="max-w-[1100px] mx-auto flex items-center justify-between gap-4">
+      <div className="bg-[#132540] px-6 py-5 mb-0">
+        <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <div className="w-12 h-12 bg-white/10 rounded-2xl flex items-center justify-center">
               <Ship className="w-6 h-6 text-white" />
@@ -1177,7 +1177,7 @@ export default function ManifestPage() {
         </div>
       </div>
 
-      <div className="max-w-[1100px] mx-auto px-4 sm:px-6">
+      <div className="px-6 pt-5">
         {activeTab === "trash" && isAdmin ? (
           <TrashTab apiFetch={apiFetch} />
         ) : activeTab === "deliveries" ? (

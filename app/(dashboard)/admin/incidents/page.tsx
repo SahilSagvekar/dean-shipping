@@ -3,22 +3,19 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/lib/auth-context';
 import { toast } from 'sonner';
-import { 
-  Search, 
-  Filter, 
-  ChevronDown, 
-  AlertTriangle, 
-  Clock, 
-  CheckCircle, 
+import {
+  Search,
+  Clock,
+  CheckCircle,
   XCircle,
-  Eye,
   Calendar,
   MapPin,
   User,
-  ArrowRight,
   Loader2,
   Inbox,
-  ShieldAlert
+  ShieldAlert,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 
 interface Incident {
@@ -39,26 +36,37 @@ interface Incident {
   };
 }
 
+interface Pagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+const PAGE_SIZE = 20;
+
 export default function AdminIncidentsPage() {
   const { apiFetch } = useAuth();
   const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [pagination, setPagination] = useState<Pagination>({ page: 1, limit: PAGE_SIZE, total: 0, totalPages: 1 });
   const [isLoading, setIsLoading] = useState(true);
   const [filter, setFilter] = useState({ status: '', severity: '' });
   const [search, setSearch] = useState('');
-
+  const [page, setPage] = useState(1);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
-  const fetchIncidents = async () => {
+  const fetchIncidents = async (currentPage = page) => {
     setIsLoading(true);
     try {
-      let url = '/api/incidents?limit=100';
+      let url = `/api/incidents?page=${currentPage}&limit=${PAGE_SIZE}`;
       if (filter.status) url += `&status=${filter.status}`;
       if (filter.severity) url += `&severity=${filter.severity}`;
-      
+
       const res = await apiFetch(url);
       if (res.ok) {
         const data = await res.json();
         setIncidents(data.incidents || []);
+        setPagination(data.pagination);
       }
     } catch (err) {
       console.error("Failed to fetch incidents:", err);
@@ -68,9 +76,15 @@ export default function AdminIncidentsPage() {
     }
   };
 
+  // Reset to page 1 when filters change
   useEffect(() => {
-    fetchIncidents();
+    setPage(1);
+    fetchIncidents(1);
   }, [filter]);
+
+  useEffect(() => {
+    fetchIncidents(page);
+  }, [page]);
 
   const updateStatus = async (id: string, newStatus: string) => {
     setUpdatingId(id);
@@ -92,192 +106,234 @@ export default function AdminIncidentsPage() {
     }
   };
 
-  const severityStyles: any = {
-    CRITICAL: 'bg-red-600 text-white border-red-600',
-    HIGH: 'bg-orange-500 text-white border-orange-500',
-    MEDIUM: 'bg-yellow-400 text-black border-yellow-400',
-    LOW: 'bg-green-500 text-white border-green-500'
+  const severityStyles: Record<string, string> = {
+    CRITICAL: 'bg-red-100 text-red-700 border-red-200',
+    HIGH:     'bg-orange-100 text-orange-700 border-orange-200',
+    MEDIUM:   'bg-yellow-100 text-yellow-700 border-yellow-200',
+    LOW:      'bg-green-100 text-green-700 border-green-200',
   };
 
-  const statusIcons: any = {
-    OPEN: <Clock className="w-4 h-4 text-blue-500" />,
-    INVESTIGATING: <Search className="w-4 h-4 text-orange-500" />,
-    RESOLVED: <CheckCircle className="w-4 h-4 text-green-500" />,
-    CLOSED: <XCircle className="w-4 h-4 text-gray-500" />
+  const statusConfig: Record<string, { icon: React.ReactNode; classes: string }> = {
+    OPEN:          { icon: <Clock className="w-3 h-3" />,       classes: 'text-blue-600 bg-blue-50 border-blue-100' },
+    INVESTIGATING: { icon: <Search className="w-3 h-3" />,      classes: 'text-orange-600 bg-orange-50 border-orange-100' },
+    RESOLVED:      { icon: <CheckCircle className="w-3 h-3" />, classes: 'text-green-600 bg-green-50 border-green-100' },
+    CLOSED:        { icon: <XCircle className="w-3 h-3" />,     classes: 'text-gray-500 bg-gray-50 border-gray-100' },
   };
 
-  const statusColors: any = {
-    OPEN: 'text-blue-500 bg-blue-50 border-blue-100',
-    INVESTIGATING: 'text-orange-500 bg-orange-50 border-orange-100',
-    RESOLVED: 'text-green-500 bg-green-50 border-green-100',
-    CLOSED: 'text-gray-500 bg-gray-50 border-gray-100'
-  };
-
-  const filteredIncidents = incidents.filter(inc => 
-    inc.title.toLowerCase().includes(search.toLowerCase()) || 
+  const filteredIncidents = incidents.filter(inc =>
+    inc.title.toLowerCase().includes(search.toLowerCase()) ||
     inc.reportedBy.firstName.toLowerCase().includes(search.toLowerCase())
   );
+
+  const goToPage = (p: number) => {
+    if (p < 1 || p > pagination.totalPages) return;
+    setPage(p);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Build visible page numbers with ellipsis
+  const getPageNumbers = () => {
+    const total = pagination.totalPages;
+    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+    if (page <= 4) return [1, 2, 3, 4, 5, '...', total];
+    if (page >= total - 3) return [1, '...', total - 4, total - 3, total - 2, total - 1, total];
+    return [1, '...', page - 1, page, page + 1, '...', total];
+  };
 
   return (
     <div className="min-h-screen bg-gray-50/50 p-4 sm:p-8">
       <div className="max-w-7xl mx-auto">
+
         {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
           <div>
-            <h1 className="text-4xl font-black text-[#132540] flex items-center gap-3">
-              <ShieldAlert className="w-10 h-10 text-red-600" /> INCIDENT <span className="text-red-600">REPORTS</span>
+            <h1 className="text-2xl font-black text-[#132540] flex items-center gap-2">
+              <ShieldAlert className="w-6 h-6 text-red-600" />
+              Incident Reports
             </h1>
-            <p className="text-gray-500 font-bold mt-2 uppercase tracking-widest text-sm">Review and manage safety/operational incidents</p>
+            <p className="text-gray-400 text-sm mt-0.5">Review and manage safety & operational incidents</p>
           </div>
-          
-          <div className="flex items-center gap-3">
-            <div className="bg-white border-2 border-[#132540] rounded-xl px-4 py-2 flex items-center gap-2 shadow-sm">
-                <span className="text-2xl font-black text-[#132540]">{incidents.filter(i => i.status === 'OPEN').length}</span>
-                <span className="text-xs font-bold text-gray-400 uppercase leading-none">Open<br/>Incidents</span>
+
+          <div className="flex items-center gap-2">
+            <div className="bg-white border border-gray-200 rounded-xl px-3 py-2 flex items-center gap-2 shadow-sm">
+              <span className="text-xl font-black text-[#132540]">{incidents.filter(i => i.status === 'OPEN').length}</span>
+              <span className="text-xs text-gray-400 leading-none">Open</span>
             </div>
-            <div className="bg-white border-2 border-red-600 rounded-xl px-4 py-2 flex items-center gap-2 shadow-sm">
-                <span className="text-2xl font-black text-red-600">{incidents.filter(i => i.severity === 'CRITICAL').length}</span>
-                <span className="text-xs font-bold text-red-400 uppercase leading-none">Critical<br/>Issues</span>
+            <div className="bg-white border border-red-200 rounded-xl px-3 py-2 flex items-center gap-2 shadow-sm">
+              <span className="text-xl font-black text-red-600">{incidents.filter(i => i.severity === 'CRITICAL').length}</span>
+              <span className="text-xs text-red-400 leading-none">Critical</span>
             </div>
           </div>
         </div>
 
         {/* Filters */}
-        <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 mb-8 flex flex-wrap items-center gap-4">
-          <div className="relative flex-1 min-w-[300px]">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-            <input 
-              type="text" 
-              placeholder="Search by title, description or reporter..."
-              className="w-full pl-12 pr-4 py-3 bg-gray-50 border-none rounded-xl font-bold text-gray-700 outline-none focus:ring-2 focus:ring-red-500/20 transition-all"
+        <div className="bg-white rounded-xl p-3 shadow-sm border border-gray-100 mb-4 flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 min-w-[240px]">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <input
+              type="text"
+              placeholder="Search by title or reporter..."
+              className="w-full pl-9 pr-3 py-2 bg-gray-50 border-none rounded-lg text-sm text-gray-700 outline-none focus:ring-2 focus:ring-red-500/20 transition-all"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-
-          <div className="flex items-center gap-4">
-            <select 
-              className="bg-gray-50 border-none rounded-xl px-4 py-3 font-bold text-gray-700 outline-none cursor-pointer"
-              value={filter.status}
-              onChange={(e) => setFilter(prev => ({ ...prev, status: e.target.value }))}
-            >
-              <option value="">All Statuses</option>
-              <option value="OPEN">Open</option>
-              <option value="INVESTIGATING">Investigating</option>
-              <option value="RESOLVED">Resolved</option>
-              <option value="CLOSED">Closed</option>
-            </select>
-
-            <select 
-              className="bg-gray-50 border-none rounded-xl px-4 py-3 font-bold text-gray-700 outline-none cursor-pointer"
-              value={filter.severity}
-              onChange={(e) => setFilter(prev => ({ ...prev, severity: e.target.value }))}
-            >
-              <option value="">All Severities</option>
-              <option value="LOW">Low</option>
-              <option value="MEDIUM">Medium</option>
-              <option value="HIGH">High</option>
-              <option value="CRITICAL">Critical</option>
-            </select>
-          </div>
+          <select
+            className="bg-gray-50 border-none rounded-lg px-3 py-2 text-sm text-gray-700 outline-none cursor-pointer"
+            value={filter.status}
+            onChange={(e) => setFilter(prev => ({ ...prev, status: e.target.value }))}
+          >
+            <option value="">All Statuses</option>
+            <option value="OPEN">Open</option>
+            <option value="INVESTIGATING">Investigating</option>
+            <option value="RESOLVED">Resolved</option>
+            <option value="CLOSED">Closed</option>
+          </select>
+          <select
+            className="bg-gray-50 border-none rounded-lg px-3 py-2 text-sm text-gray-700 outline-none cursor-pointer"
+            value={filter.severity}
+            onChange={(e) => setFilter(prev => ({ ...prev, severity: e.target.value }))}
+          >
+            <option value="">All Severities</option>
+            <option value="LOW">Low</option>
+            <option value="MEDIUM">Medium</option>
+            <option value="HIGH">High</option>
+            <option value="CRITICAL">Critical</option>
+          </select>
         </div>
 
         {/* Results */}
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-20">
-            <Loader2 className="w-12 h-12 text-red-600 animate-spin mb-4" />
-            <p className="text-gray-400 font-black italic tracking-widest uppercase">Fetching reports...</p>
+            <Loader2 className="w-8 h-8 text-red-600 animate-spin mb-3" />
+            <p className="text-gray-400 text-sm">Fetching reports...</p>
           </div>
         ) : filteredIncidents.length === 0 ? (
-          <div className="bg-white rounded-3xl p-20 text-center border-2 border-dashed border-gray-100">
-            <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-6">
-                <Inbox className="w-10 h-10 text-gray-300" />
+          <div className="bg-white rounded-2xl p-16 text-center border border-dashed border-gray-200">
+            <div className="w-14 h-14 bg-gray-50 rounded-full flex items-center justify-center mx-auto mb-4">
+              <Inbox className="w-7 h-7 text-gray-300" />
             </div>
-            <h2 className="text-2xl font-black text-gray-900 mb-2 uppercase italic">No Incidents Found</h2>
-            <p className="text-gray-400 font-bold max-w-sm mx-auto">Everything seems to be running smoothly. No incident reports match your current filters.</p>
+            <h2 className="text-lg font-bold text-gray-700 mb-1">No incidents found</h2>
+            <p className="text-gray-400 text-sm max-w-xs mx-auto">No reports match your current filters.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {filteredIncidents.map((incident) => (
-              <div key={incident.id} className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100 hover:shadow-xl hover:scale-[1.01] transition-all group flex flex-col">
-                <div className="flex items-start justify-between mb-6">
-                  <div className="flex items-center gap-3">
-                    <div className={`px-4 py-1.5 rounded-full text-xs font-black tracking-widest border-2 ${severityStyles[incident.severity]}`}>
+          <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+            {/* Table header */}
+            <div className="grid grid-cols-[2fr_1fr_1fr_1fr_1fr_auto] gap-4 px-4 py-2.5 bg-gray-50 border-b border-gray-100 text-[11px] font-bold text-gray-400 uppercase tracking-wider">
+              <span>Incident</span>
+              <span>Location</span>
+              <span>Reported by</span>
+              <span>Date</span>
+              <span>Severity</span>
+              <span>Status</span>
+            </div>
+
+            {filteredIncidents.map((incident, i) => {
+              const sc = statusConfig[incident.status];
+              return (
+                <div
+                  key={incident.id}
+                  className={`grid grid-cols-[2fr_1fr_1fr_1fr_1fr_auto] gap-4 items-center px-4 py-3 hover:bg-gray-50/70 transition-colors ${i < filteredIncidents.length - 1 ? 'border-b border-gray-50' : ''}`}
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[#132540] truncate">{incident.title}</p>
+                    <p className="text-xs text-gray-400 truncate">{incident.incidentType} · #{incident.id.slice(-6)}</p>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <MapPin className="w-3.5 h-3.5 text-gray-300 flex-shrink-0" />
+                    <span className="text-sm text-gray-500 truncate">{incident.location}</span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <User className="w-3.5 h-3.5 text-gray-300 flex-shrink-0" />
+                    <span className="text-sm text-gray-500 truncate">{incident.reportedBy.firstName} {incident.reportedBy.lastName}</span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-gray-300 flex-shrink-0" />
+                    <span className="text-sm text-gray-500">{new Date(incident.createdAt).toLocaleDateString()}</span>
+                  </div>
+
+                  <div>
+                    <span className={`inline-flex px-2 py-0.5 rounded-md text-[11px] font-semibold border ${severityStyles[incident.severity]}`}>
                       {incident.severity}
-                    </div>
-                    
-                    {/* Status Dropdown */}
-                    <div className="relative">
-                      {updatingId === incident.id ? (
-                        <div className="flex items-center gap-2 px-3 py-1.5 bg-gray-50 rounded-full border border-gray-100">
-                          <Loader2 className="w-4 h-4 animate-spin text-gray-400" />
-                          <span className="text-[10px] font-black uppercase text-gray-400 tracking-wider">Updating...</span>
-                        </div>
-                      ) : (
-                        <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full border group/status ${statusColors[incident.status]}`}>
-                          {statusIcons[incident.status]}
-                          <select
-                            value={incident.status}
-                            onChange={(e) => updateStatus(incident.id, e.target.value)}
-                            className="bg-transparent border-none p-0 text-[10px] font-black uppercase tracking-wider font-mono outline-none cursor-pointer focus:ring-0"
-                          >
-                            <option value="OPEN">Open</option>
-                            <option value="INVESTIGATING">Investigating</option>
-                            <option value="RESOLVED">Resolved</option>
-                            <option value="CLOSED">Closed</option>
-                          </select>
-                        </div>
-                      )}
-                    </div>
+                    </span>
                   </div>
-                  <span className="text-xs font-bold text-gray-400 tabular-nums bg-gray-50 px-3 py-1 rounded-full uppercase">
-                    #{incident.id.slice(-8)}
-                  </span>
-                </div>
 
-                <div className="flex-1">
-                  <h3 className="text-[22px] font-black text-[#132540] mb-3 leading-tight group-hover:text-red-600 transition-colors">
-                    {incident.title}
-                  </h3>
-                  <p className="text-gray-500 font-medium line-clamp-3 mb-6 leading-relaxed">
-                    {incident.description}
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4 mb-6">
-                  <div className="flex items-center gap-3 bg-gray-50 p-3 rounded-2xl">
-                    <MapPin className="w-5 h-5 text-red-600 flex-shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-[9px] text-gray-400 font-black uppercase tracking-widest">Location</p>
-                      <p className="text-sm font-bold text-gray-700 truncate">{incident.location}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3 bg-gray-50 p-3 rounded-2xl">
-                    <Calendar className="w-5 h-5 text-orange-500 flex-shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-[9px] text-gray-400 font-black uppercase tracking-widest">Reported At</p>
-                      <p className="text-sm font-bold text-gray-700 truncate">{new Date(incident.createdAt).toLocaleDateString()}</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between p-4 bg-[#132540]/5 rounded-2xl group-hover:bg-red-50 transition-colors">
-                   <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 bg-white rounded-xl shadow-sm flex items-center justify-center">
-                        <User className="w-5 h-5 text-[#132540]" />
+                  <div>
+                    {updatingId === incident.id ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-gray-400" />
+                    ) : (
+                      <div className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[11px] font-semibold ${sc.classes}`}>
+                        {sc.icon}
+                        <select
+                          value={incident.status}
+                          onChange={(e) => updateStatus(incident.id, e.target.value)}
+                          className="bg-transparent border-none p-0 text-[11px] font-semibold outline-none cursor-pointer focus:ring-0"
+                        >
+                          <option value="OPEN">Open</option>
+                          <option value="INVESTIGATING">Investigating</option>
+                          <option value="RESOLVED">Resolved</option>
+                          <option value="CLOSED">Closed</option>
+                        </select>
                       </div>
-                      <div>
-                        <p className="text-[10px] text-gray-400 font-black uppercase tracking-widest">Reported By</p>
-                        <p className="text-sm font-bold text-[#132540] truncate">{incident.reportedBy.firstName} {incident.reportedBy.lastName}</p>
-                      </div>
-                   </div>
-                   <button className="p-2 bg-white rounded-xl shadow-sm hover:bg-red-600 hover:text-white transition-all transform active:scale-90 group-hover:shadow-red-500/20">
-                      <ArrowRight className="w-6 h-6" />
-                   </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
+        )}
+
+        {/* Pagination */}
+        {!isLoading && pagination.totalPages > 1 && (
+          <div className="flex items-center justify-between mt-4">
+            <p className="text-xs text-gray-400">
+              Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, pagination.total)} of {pagination.total} incidents
+            </p>
+
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => goToPage(page - 1)}
+                disabled={page === 1}
+                className="p-1.5 rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+
+              {getPageNumbers().map((p, i) =>
+                p === '...' ? (
+                  <span key={`ellipsis-${i}`} className="px-1.5 text-sm text-gray-400">…</span>
+                ) : (
+                  <button
+                    key={p}
+                    onClick={() => goToPage(p as number)}
+                    className={`min-w-[32px] h-8 px-2 rounded-lg text-sm font-medium transition-colors ${
+                      page === p
+                        ? 'bg-[#132540] text-white'
+                        : 'border border-gray-200 text-gray-500 hover:bg-gray-50'
+                    }`}
+                  >
+                    {p}
+                  </button>
+                )
+              )}
+
+              <button
+                onClick={() => goToPage(page + 1)}
+                disabled={page === pagination.totalPages}
+                className="p-1.5 rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Simple count when only 1 page */}
+        {!isLoading && pagination.totalPages <= 1 && filteredIncidents.length > 0 && (
+          <p className="text-xs text-gray-400 mt-3 text-right">{pagination.total} incident{pagination.total !== 1 ? 's' : ''}</p>
         )}
       </div>
     </div>

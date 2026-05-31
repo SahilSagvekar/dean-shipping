@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "@/lib/auth-context";
+import { useOfflineContext } from "@/lib/offline-context";
+import { cacheSet, cacheGet, type CacheEntry } from "@/lib/offline-db";
 import { toast } from "sonner";
 import {
   ChevronDown,
@@ -716,6 +718,7 @@ function PickupModal({
 // Main Component
 export default function VehicleWaitlistPage() {
   const { apiFetch, user, isLoading: authLoading } = useAuth();
+  const { isOnline, cachedVoyages } = useOfflineContext();
   const [activeView, setActiveView] = useState<'add' | 'list'>('list');
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -764,7 +767,7 @@ export default function VehicleWaitlistPage() {
 
   // Build query string from active filters
   const buildQuery = useCallback((page: number, search: string) => {
-    const p = new URLSearchParams({ page: String(page), limit: '20' });
+    const p = new URLSearchParams({ page: String(page), limit: '200' }); // larger limit for offline cache
     if (search)         p.set('search',   search);
     if (statusFilter)   p.set('status',   statusFilter);
     if (pickupFilter)   p.set('pickup',   'true');
@@ -779,10 +782,71 @@ export default function VehicleWaitlistPage() {
     return p.toString();
   }, [statusFilter, pickupFilter, unpaidFilter, voyageFilter, locationFilter, dateFilter]);
 
-  // Fetch vehicles with all active filters
+  // Fetch vehicles — online: hit API + cache result; offline: read from cache
   const fetchVehicles = useCallback(async (page = 1, search = searchQuery) => {
     setIsLoading(true);
     try {
+      if (!isOnline) {
+        // ── OFFLINE: read from IndexedDB ──────────────────────
+        const cached = await cacheGet<CacheEntry<any>>('vehicles');
+        if (cached?.data) {
+          const all: any[] = cached.data;
+          // Apply filters client-side
+          let filtered = all.filter((v: any) => !v.isTrashed);
+          if (statusFilter)   filtered = filtered.filter((v: any) => v.status === statusFilter);
+          if (pickupFilter)   filtered = filtered.filter((v: any) => !!v.pickupSignature);
+          if (unpaidFilter)   filtered = filtered.filter((v: any) => v.paymentStatus === 'UNPAID');
+          if (voyageFilter)   filtered = filtered.filter((v: any) => v.voyageId === voyageFilter);
+          if (locationFilter) {
+            const [from, to] = locationFilter.split('|');
+            filtered = filtered.filter((v: any) => v.fromLocation === from && v.toLocation === to);
+          }
+          if (dateFilter) {
+            const d = new Date(dateFilter);
+            filtered = filtered.filter((v: any) => {
+              const vd = new Date(v.bookingDate);
+              return vd.toDateString() === d.toDateString();
+            });
+          }
+          if (search) {
+            const q = search.toLowerCase();
+            filtered = filtered.filter((v: any) =>
+              v.ownerName?.toLowerCase().includes(q) ||
+              v.registrationNo?.toLowerCase().includes(q) ||
+              v.invoiceNo?.toLowerCase().includes(q) ||
+              v.contactNo?.includes(q)
+            );
+          }
+          // Build status counts from full cached list
+          const counts: Record<string, number> = {};
+          all.forEach((v: any) => { if (!v.isTrashed) counts[v.status] = (counts[v.status] || 0) + 1; });
+          const pickupCnt = all.filter((v: any) => !v.isTrashed && v.pickupSignature).length;
+
+          const pageSize = 20;
+          const start = (page - 1) * pageSize;
+          const paged = filtered.slice(start, start + pageSize);
+
+          setVehicles(paged);
+          setPagination({ page, limit: pageSize, total: filtered.length, totalPages: Math.ceil(filtered.length / pageSize) });
+          setStatusCounts(counts);
+          setPickupCount(pickupCnt);
+
+          // Populate location/voyage filter options from cache
+          const locPairs: {fromLocation: string; toLocation: string}[] = [];
+          const seen = new Set<string>();
+          all.forEach((v: any) => {
+            const key = `${v.fromLocation}|${v.toLocation}`;
+            if (!seen.has(key)) { seen.add(key); locPairs.push({ fromLocation: v.fromLocation, toLocation: v.toLocation }); }
+          });
+          if (locPairs.length) setFilterLocations(locPairs);
+        } else {
+          toast.error('No offline data available — please load this page while online first');
+          setVehicles([]);
+        }
+        return;
+      }
+
+      // ── ONLINE: hit API ───────────────────────────────────
       const res = await apiFetch(`/api/vehicles?${buildQuery(page, search)}`);
       if (res.ok) {
         const data = await res.json();
@@ -792,6 +856,17 @@ export default function VehicleWaitlistPage() {
         setPickupCount(data.pickupCount || 0);
         if (data.voyages?.length)   setFilterVoyages(data.voyages);
         if (data.locations?.length) setFilterLocations(data.locations);
+
+        // Cache the full unfiltered list for offline use (re-fetch without filters)
+        if (!statusFilter && !pickupFilter && !unpaidFilter && !voyageFilter && !locationFilter && !dateFilter && !search && page === 1) {
+          try {
+            const fullRes = await apiFetch('/api/vehicles?page=1&limit=500');
+            if (fullRes.ok) {
+              const fullData = await fullRes.json();
+              await cacheSet('vehicles', { data: fullData.vehicles, cachedAt: Date.now() });
+            }
+          } catch { /* cache failure is non-fatal */ }
+        }
       } else {
         toast.error('Failed to load vehicles');
       }
@@ -801,7 +876,7 @@ export default function VehicleWaitlistPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [apiFetch, buildQuery, searchQuery]);
+  }, [apiFetch, buildQuery, searchQuery, isOnline, statusFilter, pickupFilter, unpaidFilter, voyageFilter, locationFilter, dateFilter]);
 
   // Fetch locations (for add form dropdowns)
   const fetchLocations = async () => {
@@ -851,11 +926,18 @@ export default function VehicleWaitlistPage() {
     }
   }, [authLoading]);
 
-  // Fetch Voyages
+  // Fetch Voyages — use cached voyages when offline
   useEffect(() => {
     async function fetchVoyages() {
       setIsLoadingVoyages(true);
       try {
+        if (!isOnline) {
+          // Use voyages from the offline cache
+          if (cachedVoyages && cachedVoyages.length > 0) {
+            setUpcomingVoyages(cachedVoyages as any[]);
+          }
+          return;
+        }
         const res = await apiFetch('/api/voyages?upcoming=true&limit=50');
         if (res.ok) {
           const data = await res.json();
@@ -863,6 +945,8 @@ export default function VehicleWaitlistPage() {
         }
       } catch (err) {
         console.error("Failed to fetch voyages:", err);
+        // Fallback to cache on error
+        if (cachedVoyages?.length) setUpcomingVoyages(cachedVoyages as any[]);
       } finally {
         setIsLoadingVoyages(false);
       }
@@ -870,7 +954,7 @@ export default function VehicleWaitlistPage() {
     if (!authLoading) {
       fetchVoyages();
     }
-  }, [apiFetch, authLoading]);
+  }, [apiFetch, authLoading, isOnline, cachedVoyages]);
 
   // Pre-fill user details
   useEffect(() => {
@@ -1534,15 +1618,15 @@ export default function VehicleWaitlistPage() {
               )}
             </div>
 
-            {/* Voyage filter */}
-            {filterVoyages.length > 0 && (
+            {/* Voyage filter — use API data online, cached voyages offline */}
+            {(filterVoyages.length > 0 || (cachedVoyages && cachedVoyages.length > 0)) && (
               <select
                 value={voyageFilter}
                 onChange={(e) => setVoyageFilter(e.target.value)}
                 className="py-2 pl-3 pr-7 bg-white border border-gray-200 rounded-xl text-xs outline-none focus:border-[#296341] appearance-none min-w-[140px]"
               >
                 <option value="">All voyages</option>
-                {filterVoyages.map(v => (
+                {(filterVoyages.length > 0 ? filterVoyages : (cachedVoyages || [])).map((v: any) => (
                   <option key={v.id} value={v.id}>
                     #{v.voyageNo} — {new Date(v.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}
                   </option>
