@@ -45,6 +45,11 @@ export interface CachedEquipment {
 }
 
 // ── Vehicle waitlist item cached for offline use ──────────────
+export interface CacheEntry<T> {
+  data: T;
+  cachedAt: number;
+}
+
 export interface CachedVehicle {
   id: string; invoiceNo?: string; registrationNo: string; ownerName: string;
   ownerEmail?: string; contactNo: string; vehicleType: string;
