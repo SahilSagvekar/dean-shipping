@@ -581,7 +581,7 @@ function PickupModal({
 }: {
   vehicle: Vehicle;
   onClose: () => void;
-  onSave: (data: { pickupSignature: string; possessionPhotoUrl?: string }) => void;
+  onSave: (data: { pickupSignature: string; possessionPhotoUrl?: string }) => Promise<void>;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isDrawing, setIsDrawing] = useState(false);
@@ -643,11 +643,15 @@ function PickupModal({
   };
 
   const handleSave = async () => {
-    if (!hasSig) { toast.error('Please get the customer signature first'); return; }
-    setIsSaving(true);
-    const sig = canvasRef.current?.toDataURL('image/png') || '';
-    onSave({ pickupSignature: sig, possessionPhotoUrl: photoPreview || undefined });
-  };
+  if (!hasSig) { toast.error("Please get the customer signature first"); return; }
+  setIsSaving(true);
+  try {
+    const sig = canvasRef.current?.toDataURL("image/png") || "";
+    await onSave({ pickupSignature: sig, possessionPhotoUrl: photoPreview || undefined });
+  } finally {
+    setIsSaving(false);
+  }
+};
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={onClose}>
