@@ -190,38 +190,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // Authenticated fetch wrapper
     const apiFetch = useCallback(
-        async (url: string, options: RequestInit = {}): Promise<Response> => {
-            const headers = new Headers(options.headers);
+    async (url: string, options: RequestInit = {}): Promise<Response> => {
+        const headers = new Headers(options.headers);
 
-            if (token) {
-                headers.set("Authorization", `Bearer ${token}`);
+        if (token) {
+            headers.set("Authorization", `Bearer ${token}`);
+        }
+
+        // Default to JSON content-type for non-FormData bodies
+        if (options.body && !(options.body instanceof FormData)) {
+            if (!headers.has("Content-Type")) {
+                headers.set("Content-Type", "application/json");
             }
+        }
 
-            // Default to JSON content-type for non-FormData bodies
-            if (options.body && !(options.body instanceof FormData)) {
-                if (!headers.has("Content-Type")) {
-                    headers.set("Content-Type", "application/json");
-                }
-            }
+        // Don't attempt API calls when offline — throw network error
+        // so callers can fall back to cache gracefully
+        if (!navigator.onLine && url.startsWith("/api/")) {
+            throw new TypeError("Network request failed (offline)");
+        }
 
-            // Don't attempt API calls when offline — throw network error
-            // so callers can fall back to cache gracefully
-            if (!navigator.onLine && url.startsWith("/api/")) {
-                throw new TypeError("Network request failed (offline)");
-            }
+        let response: Response;
+        try {
+            response = await fetch(url, { ...options, headers });
+        } catch (networkErr) {
+            // Network error (fetch itself failed) — treat as offline
+            throw new TypeError("Network request failed (offline)");
+        }
 
-            const response = await fetch(url, { ...options, headers });
-
-            // Auto-logout on 401 — but ONLY if we're actually online
-            // A network error offline should never trigger logout
-            if (response.status === 401 && navigator.onLine) {
+        // Auto-logout on 401 — but ONLY if we're clearly online.
+        // Don't auto-logout on GET requests — these fire on page load and
+        // an expired token offline would kick the user out inadvertently.
+        // Only logout on mutating requests (POST/PATCH/PUT/DELETE) where
+        // a 401 means the session is genuinely invalid.
+        if (response.status === 401 && navigator.onLine) {
+            const method = ((options as RequestInit).method || "GET").toUpperCase();
+            if (method !== "GET") {
                 logout();
             }
+        }
 
-            return response;
-        },
-        [token, logout]
-    );
+        return response;
+    },
+    [token, logout]
+);
 
     return (
         <AuthContext.Provider
