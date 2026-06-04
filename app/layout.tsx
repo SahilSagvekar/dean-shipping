@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
+import { Providers } from "./providers";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -13,7 +14,6 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-// --- Metadata ---
 export const metadata: Metadata = {
   title: "Dean's Shipping Ltd.",
   description: "Bahamas and Caribbean Shipping and Chartering Services.",
@@ -44,17 +44,14 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      {/* <div> */}
-      
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
         <ServiceWorkerRegister />
-        {/* <Header /> */}
-        {children}
-      {/* <Footer /> */}
+        <Providers>
+          {children}
+        </Providers>
       </body>
-      {/* </div> */}
     </html>
   );
 }

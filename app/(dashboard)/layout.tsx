@@ -1,9 +1,8 @@
 "use client";
 
 import { SidebarProvider, Sidebar, HamburgerButton } from "@/components/sidebar";
-import { AuthProvider, useAuth } from "@/lib/auth-context";
+import { useAuth } from "@/lib/auth-context";
 import { OfflineProvider } from "@/lib/offline-context";
-import { Bell, Search } from "lucide-react";
 import { usePathname } from "next/navigation";
 
 function UserFooter() {
@@ -27,7 +26,7 @@ function UserFooter() {
     );
 }
 
-function DashboardInner({ children }: { children: React.ReactNode }) {
+export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     return (
         <SidebarProvider>
             <div className="bg-[#fcfdfd] h-screen flex flex-col lg:flex-row overflow-hidden">
@@ -62,13 +61,5 @@ function DashboardInner({ children }: { children: React.ReactNode }) {
                 </div>
             </div>
         </SidebarProvider>
-    );
-}
-
-export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-    return (
-        <AuthProvider>
-            <DashboardInner>{children}</DashboardInner>
-        </AuthProvider>
     );
 }

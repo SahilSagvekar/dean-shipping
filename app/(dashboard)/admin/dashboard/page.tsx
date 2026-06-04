@@ -715,7 +715,7 @@ export default function App() {
         )}
 
         {/* Incident Reports Section */}
-        {recentIncidents.length > 0 && (
+        {/* {recentIncidents.length > 0 && (
           <div className="border-2 border-red-500/20 bg-red-50/10 p-6 mb-8 shadow-sm">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-6 gap-4">
               <div>
@@ -772,7 +772,129 @@ export default function App() {
               })}
             </div>
           </div>
-        )}
+        )} */}
+
+        {/* Incident Reports Section */}
+{recentIncidents.length > 0 && (
+  <div className="border-2 border-red-500/20 bg-red-50/10 p-6 mb-8 shadow-sm">
+    <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-6 gap-4">
+      <div>
+        <h2 className="text-[20px] font-black italic mb-1 uppercase tracking-widest text-red-600 flex items-center gap-2">
+          <ShieldAlert className="w-6 h-6" /> Recent Incident Reports
+        </h2>
+        <p className="text-[14px] text-gray-500 font-medium">Unresolved safety and operational issues</p>
+      </div>
+      <div className="flex items-center gap-4">
+        <div className="px-4 py-1 bg-red-600 text-white text-sm font-black uppercase tracking-wider">
+          High Priority
+        </div>
+        <Link href="/admin/incidents" className="flex items-center gap-2 text-red-600 font-black uppercase text-xs hover:underline decoration-2">
+          View All Reports <ArrowRight className="w-4 h-4" />
+        </Link>
+      </div>
+    </div>
+
+    {/* Desktop Table View */}
+    <div className="hidden lg:block overflow-x-auto">
+      <div className="min-w-[900px]">
+        <div className="bg-red-100/60 border border-red-200 px-4 py-3 grid grid-cols-[1fr_100px_1fr_160px_110px_110px] gap-4">
+          <div className="font-bold text-[15px] text-red-900">Title</div>
+          <div className="font-bold text-[15px] text-red-900">Severity</div>
+          <div className="font-bold text-[15px] text-red-900">Description</div>
+          <div className="font-bold text-[15px] text-red-900">Reported By</div>
+          <div className="font-bold text-[15px] text-red-900">Date</div>
+          <div className="font-bold text-[15px] text-red-900">Status</div>
+        </div>
+        <div className="bg-white border border-red-100 border-t-0">
+          {recentIncidents.map((incident: any, idx: number) => {
+            const severityColors: any = {
+              CRITICAL: 'bg-red-600 text-white',
+              HIGH: 'bg-orange-500 text-white',
+              MEDIUM: 'bg-yellow-400 text-black',
+              LOW: 'bg-blue-400 text-white',
+            };
+            const statusColors: any = {
+              OPEN: 'text-red-600',
+              INVESTIGATING: 'text-orange-500',
+              RESOLVED: 'text-green-600',
+              CLOSED: 'text-gray-400',
+            };
+            return (
+              <div key={incident.id}>
+                <div className="px-4 py-3 grid grid-cols-[1fr_100px_1fr_160px_110px_110px] gap-4 items-center hover:bg-red-50/40 transition-colors cursor-pointer group">
+                  <div className="text-[14px] font-black text-gray-900 truncate group-hover:text-red-600 transition-colors">{incident.title}</div>
+                  <div>
+                    <span className={`px-2 py-0.5 text-[10px] font-black uppercase tracking-tighter ${severityColors[incident.severity] || severityColors.MEDIUM}`}>
+                      {incident.severity}
+                    </span>
+                  </div>
+                  <div className="text-[13px] text-gray-500 font-medium truncate">{incident.description || '—'}</div>
+                  <div className="flex items-center gap-2">
+                    <div className="w-6 h-6 bg-red-100 flex items-center justify-center text-[10px] font-black text-red-700 flex-shrink-0">
+                      {incident.reportedBy?.firstName?.[0] || '?'}
+                    </div>
+                    <span className="text-[13px] font-bold text-gray-700 truncate">
+                      {incident.reportedBy?.firstName} {incident.reportedBy?.lastName}
+                    </span>
+                  </div>
+                  <div className="text-[13px] font-medium text-gray-400 tabular-nums">
+                    {new Date(incident.createdAt).toLocaleDateString()}
+                  </div>
+                  <div className={`text-[12px] font-black uppercase tracking-wide ${statusColors[incident.status] || 'text-red-600'}`}>
+                    {incident.status || 'OPEN'}
+                  </div>
+                </div>
+                {idx < recentIncidents.length - 1 && <div className="border-t border-red-50" />}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div className="flex items-center justify-between mt-3">
+        <p className="text-[12px] text-gray-400 font-medium">Showing {recentIncidents.length} records</p>
+      </div>
+    </div>
+
+    {/* Mobile Card View */}
+    <div className="lg:hidden grid grid-cols-1 gap-4">
+      {recentIncidents.map((incident: any) => {
+        const severityColors: any = {
+          CRITICAL: 'bg-red-600 text-white',
+          HIGH: 'bg-orange-500 text-white',
+          MEDIUM: 'bg-yellow-400 text-black',
+          LOW: 'bg-blue-400 text-white'
+        };
+        return (
+          <div key={incident.id} className="bg-white border border-red-100 p-4 shadow-sm hover:shadow-md transition-shadow cursor-pointer group">
+            <div className="flex justify-between items-start mb-3">
+              <div className={`px-3 py-1 text-[10px] font-black uppercase tracking-tighter ${severityColors[incident.severity] || severityColors.MEDIUM}`}>
+                {incident.severity}
+              </div>
+              <span className="text-[11px] font-bold text-gray-400 tabular-nums">
+                {new Date(incident.createdAt).toLocaleDateString()}
+              </span>
+            </div>
+            <h3 className="text-lg font-black text-gray-900 mb-1 group-hover:text-red-600 transition-colors">{incident.title}</h3>
+            <p className="text-sm text-gray-500 line-clamp-2 mb-4 font-medium h-10">
+              {incident.description}
+            </p>
+            <div className="flex items-center justify-between mt-auto pt-3 border-t border-gray-50">
+              <div className="flex items-center gap-2">
+                <div className="w-6 h-6 bg-gray-100 flex items-center justify-center text-[10px] font-black">
+                  {incident.reportedBy?.firstName?.[0]}
+                </div>
+                <span className="text-[12px] font-bold text-gray-600">{incident.reportedBy?.firstName} {incident.reportedBy?.lastName}</span>
+              </div>
+              <span className="text-[12px] font-black text-red-600 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+                Details <ArrowRight className="w-3 h-3" />
+              </span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  </div>
+)}
 
         {/* Shipment Tables */}
         <ShipmentTable

@@ -137,20 +137,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         pendingCount: 0,
     });
 
-    // Hydrate from localStorage on mount
+    // Hydrate from localStorage on mount.
+    // IMPORTANT: Never clear stored credentials on a parse error while offline —
+    // the user cannot re-authenticate without a network connection.
     useEffect(() => {
         try {
             const storedToken = localStorage.getItem("token");
             const storedUser = localStorage.getItem("user");
 
             if (storedToken && storedUser) {
-                setToken(storedToken);
-                setUser(JSON.parse(storedUser));
+                try {
+                    const parsedUser = JSON.parse(storedUser);
+                    setToken(storedToken);
+                    setUser(parsedUser);
+                } catch (parseErr) {
+                    // Corrupted user JSON — only clear if online (can re-login)
+                    console.error("Failed to parse stored user:", parseErr);
+                    if (navigator.onLine) {
+                        localStorage.removeItem("token");
+                        localStorage.removeItem("user");
+                    }
+                    // If offline, leave token/user as null — isLoading will become
+                    // false and the page will show the offline state without redirecting.
+                }
             }
         } catch (err) {
-            console.error("Failed to hydrate auth state:", err);
-            localStorage.removeItem("token");
-            localStorage.removeItem("user");
+            // localStorage itself unavailable (private browsing, storage full, etc.)
+            console.error("Failed to read auth state from localStorage:", err);
         } finally {
             setIsLoading(false);
         }
@@ -171,7 +184,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setToken(null);
         setUser(null);
         setLogoutModal({ show: false, pendingCount: 0 });
-        router.push("/login");
+        // Don't redirect to login if offline — they can't sign back in anyway.
+        // The page will show unauthenticated state, and they can log in once online.
+        if (navigator.onLine) {
+            router.push("/login");
+        }
     }, [router]);
 
     // Logout — check pending queue first, warn if needed
