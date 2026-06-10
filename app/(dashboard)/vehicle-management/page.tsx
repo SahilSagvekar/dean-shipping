@@ -337,7 +337,18 @@ function PickupModal({ vehicle, onClose, onSave }: {
   const endDraw = () => setIsDrawing(false);
   const clearSig = () => { const ctx = canvasRef.current?.getContext("2d"); if (ctx && canvasRef.current) ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height); setHasSig(false); };
   const handlePhoto = (e: React.ChangeEvent<HTMLInputElement>) => { const file = e.target.files?.[0]; if (!file) return; const r = new FileReader(); r.onload = (ev) => setPhotoPreview(ev.target?.result as string); r.readAsDataURL(file); };
-  const handleSave = async () => { if (!hasSig) { toast.error("Please get the customer signature first"); return; } setIsSaving(true); try { const sig = canvasRef.current?.toDataURL("image/png") || ""; await onSave({ pickupSignature: sig, possessionPhotoUrl: photoPreview || undefined }); } finally { setIsSaving(false); } };
+  const handleSave = async () => {
+    if (!hasSig) { toast.error("Please get the customer signature first"); return; }
+    setIsSaving(true);
+    try {
+      const sig = canvasRef.current?.toDataURL("image/png") || "";
+      await onSave({ pickupSignature: sig, possessionPhotoUrl: photoPreview || undefined });
+    } catch {
+      toast.error("Failed to save pickup — please try again");
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={onClose}>
@@ -689,16 +700,28 @@ export default function VehicleWaitlistPage() {
   const handlePickupSave = async (data: { pickupSignature: string; possessionPhotoUrl?: string }) => {
     if (!pickupVehicle) return;
     const updates = { pickupSignature: data.pickupSignature, possessionPhotoUrl: data.possessionPhotoUrl, pickedUpAt: new Date().toISOString(), status: "DELIVERED" as Vehicle["status"] };
+    // Use offline queue when offline OR when apiFetch throws a network error
     if (!navigator.onLine) {
-      try { await queuePatch(pickupVehicle.id, updates, `Pickup: ${pickupVehicle.registrationNo}`); setPickupVehicle(null); toast.success("Pickup queued — will sync when online", { icon: "📴" }); }
-      catch { toast.error("Failed to queue pickup"); }
+      await queuePatch(pickupVehicle.id, updates, `Pickup: ${pickupVehicle.registrationNo}`);
+      setPickupVehicle(null);
+      toast.success("Pickup queued — will sync when online", { icon: "📴" });
       return;
     }
     try {
       const res = await apiFetch(`/api/vehicles/${pickupVehicle.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(updates) });
       if (res.ok) { toast.success("Pickup confirmed!"); setPickupVehicle(null); fetchVehicles(pagination?.page || 1); }
       else { const d = await res.json(); toast.error(d.error || "Failed to save pickup"); }
-    } catch { toast.error("Failed to save pickup"); }
+    } catch (err: any) {
+      // Network error (truly offline but navigator.onLine lied) — fall back to queue
+      if (err?.message?.includes("offline") || err instanceof TypeError) {
+        await queuePatch(pickupVehicle.id, updates, `Pickup: ${pickupVehicle.registrationNo}`);
+        setPickupVehicle(null);
+        toast.success("Pickup queued — will sync when online", { icon: "📴" });
+      } else {
+        toast.error("Failed to save pickup");
+        throw err; // re-throw so PickupModal finally block resets isSaving
+      }
+    }
   };
 
   const handleBulkStatusUpdate = async (status: Vehicle["status"]) => {
