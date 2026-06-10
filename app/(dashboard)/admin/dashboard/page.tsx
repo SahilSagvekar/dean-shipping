@@ -171,8 +171,8 @@ function ShipmentTable({ title, badge, shipments, showCount }: any) {
       </div>
 
       {/* Desktop Table View */}
-      <div className="hidden lg:block overflow-x-scroll custom-scrollbar">
-        <div className="min-w-[1000px]">
+      <div className="hidden lg:block overflow-x-auto  custom-scrollbar">
+        <div className="min-w-[1300px]">
           <div className="bg-[#d4e0d9] border border-[#296341] px-4 py-3 grid grid-cols-[100px_130px_130px_180px_140px_110px_110px_180px] gap-4 mb-4">
             <div className="font-bold text-[16px]">Invoice</div>
             <div className="font-bold text-[16px]">Sender</div>

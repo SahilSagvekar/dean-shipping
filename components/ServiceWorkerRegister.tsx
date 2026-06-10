@@ -10,6 +10,8 @@ export function ServiceWorkerRegister() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (!("serviceWorker" in navigator)) return;
+    // Skip in dev — SW intercepts HMR/Fast Refresh and causes white-screen crashes
+    if (process.env.NODE_ENV !== "production") return;
 
     navigator.serviceWorker
       .register("/sw-custom.js")
@@ -32,7 +34,8 @@ export function ServiceWorkerRegister() {
         });
 
         // Pre-warm cache by visiting key pages silently
-        if (reg.active) {
+        // Only in production — in dev this races with compilation and causes crashes
+        if (reg.active && process.env.NODE_ENV === "production") {
           const pagesToWarm = [
             "/passenger-booking",
             "/cargo-booking", 
