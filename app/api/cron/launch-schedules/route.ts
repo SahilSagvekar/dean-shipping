@@ -1,15 +1,17 @@
 // ============================================
 // GET /api/cron/launch-schedules
 // ============================================
-// Vercel Cron job that runs every 15 minutes to:
+// Vercel Cron job that runs periodically to:
 // 1. Find schedules with launchAt <= now that aren't published yet
 // 2. Publish them (set isPublished = true, isLaunched = true)
 // 3. Auto-create voyages from those schedules
 //
-// Vercel Cron: Configure in vercel.json with schedule "*/15 * * * *"
+// Vercel Cron: configure in vercel.json. On the Hobby plan,
+// cron jobs can only run once per day — see vercel.json comments.
 
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { createVoyagesFromSchedules } from "@/lib/voyage-creation";
 
 // Verify the request is from Vercel Cron (in production)
 function verifyCronRequest(request: NextRequest): boolean {
@@ -31,23 +33,64 @@ function verifyCronRequest(request: NextRequest): boolean {
 }
 
 export async function GET(request: NextRequest) {
-    // // Verify this is a legitimate cron request
-    // if (!verifyCronRequest(request)) {
-    //     return NextResponse.json(
-    //         { error: "Unauthorized" },
-    //         { status: 401 }
-    //     );
-    // }
+    // Verify this is a legitimate cron request
+    if (!verifyCronRequest(request)) {
+        return NextResponse.json(
+            { error: "Unauthorized" },
+            { status: 401 }
+        );
+    }
 
-    return NextResponse.json({
-        message: "Cron job is temporarily disabled",
-    });
-
-    /*
     try {
         const now = new Date();
         console.log(`[Cron] Running launch-schedules at ${now.toISOString()}`);
-        ... (rest of the logic commented out)
-    */
-}
 
+        // Find schedules that are due to launch and haven't been launched yet
+        const dueSchedules = await prisma.schedule.findMany({
+            where: {
+                isLaunched: false,
+                isHoliday: false,
+                launchAt: { lte: now },
+            },
+        });
+
+        if (dueSchedules.length === 0) {
+            console.log("[Cron] No schedules due for launch.");
+            return NextResponse.json({
+                message: "No schedules due for launch.",
+                publishedCount: 0,
+                createdVoyages: 0,
+                skippedScheduleIds: [],
+            });
+        }
+
+        const dueScheduleIds = dueSchedules.map((s) => s.id);
+
+        // Mark them published + launched
+        await prisma.schedule.updateMany({
+            where: { id: { in: dueScheduleIds } },
+            data: { isPublished: true, isLaunched: true },
+        });
+
+        // Create voyages from the now-published schedules
+        const { createdVoyages, skippedScheduleIds } =
+            await createVoyagesFromSchedules(dueScheduleIds);
+
+        console.log(
+            `[Cron] Published ${dueScheduleIds.length} schedule(s), created ${createdVoyages.length} voyage(s), skipped ${skippedScheduleIds.length}.`
+        );
+
+        return NextResponse.json({
+            message: `Published ${dueScheduleIds.length} schedule(s), created ${createdVoyages.length} voyage(s), skipped ${skippedScheduleIds.length}.`,
+            publishedCount: dueScheduleIds.length,
+            createdVoyages: createdVoyages.length,
+            skippedScheduleIds,
+        });
+    } catch (error: any) {
+        console.error("[Cron] launch-schedules error:", error);
+        return NextResponse.json(
+            { error: error.message || "Failed to launch schedules" },
+            { status: 500 }
+        );
+    }
+}

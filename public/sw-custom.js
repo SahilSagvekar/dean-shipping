@@ -8,7 +8,7 @@
 //   - Images → Cache first, fall back to network
 // ============================================================
 
-const CACHE_NAME = "deans-shipping-v2";
+const CACHE_NAME = "deans-shipping-v3";
 const OFFLINE_PAGE = "/offline.html";
 
 // Pages to pre-cache on install
@@ -71,7 +71,10 @@ self.addEventListener("fetch", (event) => {
   if (!url.protocol.startsWith("http")) return;
 
   // ── Next.js static assets (_next/static) ─────────────────
-  // These have content hashes — cache forever
+  // These have content hashes — cache forever, UNLESS the asset
+  // no longer exists on the server (happens after a fresh
+  // redeploy where old build hashes are gone). In that case,
+  // drop it from cache instead of serving a dead chunk forever.
   if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(
       caches.match(request).then((cached) => {
@@ -92,7 +95,23 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/_next/")) {
     event.respondWith(
       caches.match(request).then((cached) => {
-        return cached || fetch(request).then((response) => {
+        if (cached) {
+          // Verify the cached chunk is still valid on the server in the
+          // background. If it 404s (stale build after a redeploy), purge
+          // it so the next load fetches the real, current chunk instead
+          // of repeatedly serving a dead file.
+          fetch(request)
+            .then((freshResponse) => {
+              if (freshResponse.status === 404) {
+                caches.open(CACHE_NAME).then((cache) => cache.delete(request));
+              } else if (freshResponse.ok) {
+                caches.open(CACHE_NAME).then((cache) => cache.put(request, freshResponse.clone()));
+              }
+            })
+            .catch(() => {});
+          return cached;
+        }
+        return fetch(request).then((response) => {
           if (response.ok) {
             const clone = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
