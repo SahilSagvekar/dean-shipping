@@ -1698,6 +1698,7 @@ export default function CargoBooking() {
         if (res.ok) {
           const data = await res.json();
           setUpcomingVoyages(data.voyages || []);
+          setIsLoadingVoyages(false);
           return;
         }
       } catch (err) {
