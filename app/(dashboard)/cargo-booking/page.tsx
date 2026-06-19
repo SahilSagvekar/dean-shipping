@@ -1583,9 +1583,10 @@ export default function CargoBooking() {
           if (service === "ENVELOPE" && envelopeType)
             currentSize = envelopeType;
 
-          // Attempt matching (exact string match or case-insensitive)
+          // Attempt matching (exact string match or case-insensitive, ignoring spaces/hyphens)
+          const normalize = (s: string) => s.toLowerCase().replace(/[\s_-]/g, "");
           matchedPrice = prices.find(
-            (p: any) => p.size.toLowerCase() === currentSize.toLowerCase(),
+            (p: any) => normalize(p.size) === normalize(currentSize),
           );
 
           if (matchedPrice) {
@@ -1593,13 +1594,14 @@ export default function CargoBooking() {
           } else if (prices.length > 0) {
             // If no exact size match but we have prices, use the first one as a fallback
             setPrice(String(prices[0].value));
-            // Also update the size state to match the fallback price so the UI is consistent
+            // Only update the size state if the user hasn't selected one yet —
+            // never overwrite a user's explicit size selection
             const fallbackSize = prices[0].size;
-            if (service === "CONTAINER") setContainerSize(fallbackSize);
-            else if (service === "PALLET") setPalletHeight(fallbackSize);
-            else if (service === "BUNDLE") setBundleLength(fallbackSize);
-            else if (service === "ENVELOPE") setEnvelopeType(fallbackSize);
-            else setCargoSize(fallbackSize);
+            if (service === "CONTAINER" && !containerSize) setContainerSize(fallbackSize);
+            else if (service === "PALLET" && !palletHeight) setPalletHeight(fallbackSize);
+            else if (service === "BUNDLE" && !bundleLength) setBundleLength(fallbackSize);
+            else if (service === "ENVELOPE" && !envelopeType) setEnvelopeType(fallbackSize);
+            else if (!containerSize && !palletHeight && !bundleLength && !envelopeType) setCargoSize(fallbackSize);
           } else {
             // If no prices at all for this route, clear the price so they can enter it manually
             setPrice("");
