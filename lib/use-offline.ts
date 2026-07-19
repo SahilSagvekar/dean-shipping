@@ -75,13 +75,37 @@ export function useOffline(
 
   // ── Online/offline event listeners ───────────────────────────
   useEffect(() => {
-    const goOnline = () => setIsOnline(true);
-    const goOffline = () => setIsOnline(false);
+    let offlineTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const goOnline = () => {
+      // Cancel any pending "go offline" — browser fires spurious offline
+      // events on tab switch, mobile radio sleep, etc.
+      if (offlineTimer) {
+        clearTimeout(offlineTimer);
+        offlineTimer = null;
+      }
+      setIsOnline(true);
+    };
+
+    const goOffline = () => {
+      // Debounce: only mark offline after 2 s of sustained disconnection.
+      // This prevents tab-switching flickers from triggering cache refreshes
+      // or (indirectly) auto-logout via stale apiFetch calls.
+      offlineTimer = setTimeout(() => {
+        // Double-check the real state before committing
+        if (!navigator.onLine) {
+          setIsOnline(false);
+        }
+        offlineTimer = null;
+      }, 2000);
+    };
+
     window.addEventListener("online", goOnline);
     window.addEventListener("offline", goOffline);
     return () => {
       window.removeEventListener("online", goOnline);
       window.removeEventListener("offline", goOffline);
+      if (offlineTimer) clearTimeout(offlineTimer);
     };
   }, []);
 

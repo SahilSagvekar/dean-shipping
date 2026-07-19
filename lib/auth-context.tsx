@@ -137,6 +137,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         pendingCount: 0,
     });
 
+    // Track a debounced "is offline" flag so that brief network flickers
+    // (e.g. tab switching firing a spurious offline event) don't cause
+    // apiFetch to bail out or trigger auto-logout mid-session.
+    const sustainedOfflineRef = useRef(false);
+    useEffect(() => {
+        let offlineTimer: ReturnType<typeof setTimeout> | null = null;
+        const goOnline = () => {
+            if (offlineTimer) { clearTimeout(offlineTimer); offlineTimer = null; }
+            sustainedOfflineRef.current = false;
+        };
+        const goOffline = () => {
+            offlineTimer = setTimeout(() => {
+                if (!navigator.onLine) sustainedOfflineRef.current = true;
+                offlineTimer = null;
+            }, 2000);
+        };
+        window.addEventListener("online", goOnline);
+        window.addEventListener("offline", goOffline);
+        return () => {
+            window.removeEventListener("online", goOnline);
+            window.removeEventListener("offline", goOffline);
+            if (offlineTimer) clearTimeout(offlineTimer);
+        };
+    }, []);
+
     // Hydrate from localStorage on mount.
     // IMPORTANT: Never clear stored credentials on a parse error while offline —
     // the user cannot re-authenticate without a network connection.
@@ -185,8 +210,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(null);
         setLogoutModal({ show: false, pendingCount: 0 });
         // Don't redirect to login if offline — they can't sign back in anyway.
-        // The page will show unauthenticated state, and they can log in once online.
-        if (navigator.onLine) {
+        if (!sustainedOfflineRef.current) {
             router.push("/login");
         }
     }, [router]);
@@ -222,8 +246,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
 
         // Don't attempt API calls when offline — throw network error
-        // so callers can fall back to cache gracefully
-        if (!navigator.onLine && url.startsWith("/api/")) {
+        // so callers can fall back to cache gracefully.
+        // Use the debounced ref so tab-switch flickers don't abort real requests.
+        if (sustainedOfflineRef.current && url.startsWith("/api/")) {
             throw new TypeError("Network request failed (offline)");
         }
 
@@ -235,12 +260,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             throw new TypeError("Network request failed (offline)");
         }
 
-        // Auto-logout on 401 — but ONLY if we're clearly online.
+        // Auto-logout on 401 — but ONLY if we're clearly online (not a transient flicker).
         // Don't auto-logout on GET requests — these fire on page load and
         // an expired token offline would kick the user out inadvertently.
         // Only logout on mutating requests (POST/PATCH/PUT/DELETE) where
         // a 401 means the session is genuinely invalid.
-        if (response.status === 401 && navigator.onLine) {
+        if (response.status === 401 && !sustainedOfflineRef.current) {
             const method = ((options as RequestInit).method || "GET").toUpperCase();
             if (method !== "GET") {
                 logout();
