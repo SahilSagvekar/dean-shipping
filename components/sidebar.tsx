@@ -265,7 +265,7 @@ export function Sidebar({
                 <Ship className="text-white w-6 h-6" />
              </div>
              <div className="font-bold text-xl text-gray-900 leading-tight">
-                Dean's<br/><span className="text-[#296341]">Shipping</span>
+                {/* <br/><span className="text-[#296341]"></span> */}
              </div>
           </div>
           <button
