@@ -1,0 +1,475 @@
+# 🚢 Dean's Shipping Ltd — End-to-End Scenario Walkthrough
+
+> A complete day-in-the-life walkthrough showing how all the features work together after the multi-stop voyage and manifest updates.
+
+---
+
+## 📋 The Setup
+
+**Date:** Wednesday, March 4th, 2026  
+**Ship:** MV Captain Dean (SHIP_A)  
+**Route:** Nassau → Green Turtle Cay → Marsh Harbour (3-stop multi-stop voyage)
+
+The admin needs to:
+1. Create a schedule and voyage
+2. Accept cargo and passenger bookings
+3. View the manifest stop-by-stop
+4. Process payments
+5. Track everything on the dashboard
+
+---
+
+## 🎬 Scene 1: Admin Creates a Schedule & Voyage
+
+### Step 1 — Login
+Dean (ADMIN) opens `https://deanshipping.com/login`, enters his phone number, receives an OTP via Firebase, and logs in. The system issues a **JWT token** that gets stored in `localStorage` and attached to every future API call.
+
+```mermaid
+sequenceDiagram
+    participant Dean as 🧑 Dean (Admin)
+    participant App as 📱 Dashboard
+    participant API as 🔌 API
+    participant DB as 🗄️ Database
+
+    Dean->>App: Enter phone + OTP
+    App->>API: POST /api/auth/login
+    API->>DB: Find user (role=ADMIN)
+    API-->>App: JWT token ✅
+    App->>App: Store in localStorage
+    Note over App: Redirect to /admin/dashboard
+```
+
+### Step 2 — Create Schedule (Schedule Management Page)
+Dean navigates to **Schedule Management** (`/schedule-management`) and creates a new schedule:
+
+| Field | Value |
+|-------|-------|
+| Date | March 5, 2026 |
+| Ship | SHIP_A (MV Captain Dean) |
+| Events | 3 schedule events (see below) |
+
+He adds these **schedule events** (these are the stops):
+
+| # | Location | Time | Type | Notes |
+|---|----------|------|------|-------|
+| 1 | Nassau (NAS) | 6:00 AM - 8:00 AM | Freight Drop Off | (Include Freezer & Cooler items) |
+| 2 | Green Turtle Cay (GTC) | 11:00 AM - 12:30 PM | Freight Pick Up / Drop Off | (Dry Freight Only) |
+| 3 | Marsh Harbour (MHA) | 2:00 PM | Freight Pick Up | Final destination |
+
+Dean clicks **"Launch Now"** → The schedule is published (`isPublished: true`) and a **Voyage** is automatically created.
+
+### Step 3 — Voyage Created with Multi-Stop Data
+
+Behind the scenes, the system creates:
+
+```
+Voyage #209
+├── voyageNo: 209
+├── shipName: "SHIP_A"
+├── date: 2026-03-05
+├── status: SCHEDULED
+├── from: Nassau (NAS)        ← Location relation
+├── to: Marsh Harbour (MHA)   ← Location relation
+│
+├── VoyageStop (stopOrder: 1)
+│   ├── location: Nassau (NAS)
+│   ├── departureTime: "8:00 AM"
+│   ├── arrivalTime: null       ← First stop departs, doesn't arrive
+│   ├── activities: ["Freight Drop Off"]
+│   └── notes: "(Include Freezer & Cooler items)"
+│
+├── VoyageStop (stopOrder: 2)
+│   ├── location: Green Turtle Cay (GTC)
+│   ├── arrivalTime: "11:00 AM"
+│   ├── departureTime: "12:30 PM"
+│   ├── activities: ["Freight Pick Up", "Freight Drop Off"]
+│   └── notes: "(Dry Freight Only)"
+│
+└── VoyageStop (stopOrder: 3)
+    ├── location: Marsh Harbour (MHA)
+    ├── arrivalTime: "2:00 PM"
+    ├── departureTime: null      ← Last stop — final destination
+    ├── activities: ["Freight Pick Up"]
+    └── notes: null
+```
+
+> [!IMPORTANT]
+> The [VoyageStop](file:///d:/Shipping/dean-shipping-ltd/app/%28dashboard%29/manifest/page.tsx#31-39) model is new! Previously voyages only had `from` and [to](file:///d:/Shipping/dean-shipping-ltd/app/%28dashboard%29/manifest/page.tsx#282-393). Now they support unlimited intermediate stops with arrival/departure times, activities, and notes per stop.
+
+---
+
+## 🎬 Scene 2: Bookings Roll In
+
+### Booking A — Cargo: Dry Goods from Nassau to Marsh Harbour
+
+Agent Sarah goes to **Cargo Booking** (`/cargo-booking`) and creates a booking:
+
+| Field | Value |
+|-------|-------|
+| Customer | John Pinder |
+| Service | BOX |
+| Type | DRY |
+| From | Nassau (NAS) — `fromLocation: "NAS"` |
+| To | Marsh Harbour (MHA) — `toLocation: "MHA"` |
+| Voyage | Voyage #209 |
+| Items | 4× DRY BOX(S) @ $35 = $140 |
+| VAT (12%) | $16.80 |
+| **Total** | **$156.80** |
+| Payment | UNPAID |
+
+```
+POST /api/bookings/cargo
+→ CargoBooking created (invoiceNo: "CB-001")  
+→ 4x CargoItem records created
+→ Invoice created (UNPAID, $156.80)
+```
+
+### Booking B — Cargo: Frozen Goods from Nassau to Green Turtle Cay
+
+| Field | Value |
+|-------|-------|
+| Customer | Maria Wells |
+| Type | FROZEN |
+| From | **Nassau (NAS)** |
+| To | **Green Turtle Cay (GTC)** ← *Intermediate stop!* |
+| Voyage | Voyage #209 |
+| Items | 2× FROZEN BOX(S) @ $55 = $110 |
+| **Total** | **$123.20** (with 12% VAT) |
+
+### Booking C — Cargo: Dry Boxes from Green Turtle Cay to Marsh Harbour
+
+| Field | Value |
+|-------|-------|
+| Customer | Alex Curry |
+| Type | DRY |
+| From | **Green Turtle Cay (GTC)** ← *Picked up at stop 2!* |
+| To | **Marsh Harbour (MHA)** |
+| Voyage | Voyage #209 |
+| Items | 3× DRY BOX(S) @ $30 = $90 |
+| **Total** | **$100.80** |
+
+### Booking D — Passenger: Family from Nassau to Marsh Harbour
+
+Agent opens **Passenger Booking** (`/passenger-booking`) page:
+
+1. **Selects Voyage #209** from the dropdown
+   - The From/To dropdowns **auto-filter** to only show stops on this voyage (NAS, GTC, MHA)
+   - Date auto-fills to March 5
+2. Sets passenger counts:
+   - 2 Adults × $65 = $130
+   - 1 Child × $45 = $45
+   - 1 Infant = Free
+3. Adds luggage:
+   - 2× Checked Bag @ $25 = $50
+   - 1× Oversized @ $50 = $50
+4. Submits
+
+```
+POST /api/bookings/passenger
+{
+  voyageId: "...",
+  infantCount: 1,
+  childCount: 1,
+  adultCount: 2,
+  fromLocation: "NAS",
+  toLocation: "MHA",
+  name: "The Roberts Family",
+  luggage: [
+    { type: "CHECKED_BAG", quantity: 2, price: 50 },
+    { type: "OVERSIZED", quantity: 1, price: 50 }
+  ]
+}
+
+→ PassengerBooking created (invoiceNo: "PB-001")
+→ 2 PassengerLuggage records
+→ Invoice created ($308.00 with VAT)
+```
+
+### Booking E — Passenger: Solo Traveler from Nassau to Green Turtle Cay
+
+| Field | Value |
+|-------|-------|
+| Passenger | James Knowles |
+| From | Nassau (NAS) |
+| To | **Green Turtle Cay (GTC)** ← gets off at stop 2 |
+| Adults | 1 × $65 = $65 |
+| Luggage | 1× Carry-on (Free) |
+| **Total** | **$72.80** |
+
+---
+
+## 🎬 Scene 3: The Manifest Page — The Big Payoff
+
+Dean navigates to **Manifest** (`/manifest`). This is where the **multi-stop magic** happens.
+
+### What Dean Sees First: Voyage List
+
+```
+GET /api/manifest/voyages?page=1&limit=10
+```
+
+The API returns a **voyage card** for Voyage #209:
+
+```
+┌──────────────────────────────────────────────┐
+│  🚢 Voyage #209 — SHIP_A                     │
+│  📅 March 5, 2026     Status: SCHEDULED       │
+│                                                │
+│  Route: NAS → GTC → MHA  (3 stops)            │
+│                                                │
+│  📦 Cargo: 3 bookings (Dry: 2, Frozen: 1)     │
+│  👥 Passengers: 2 bookings (5 passengers)      │
+│                                                │
+│  💰 Total: $689.60                             │
+│  ✅ Paid: $0.00  |  ⚠️ Unpaid: $689.60        │
+│                                                │
+│              [ View Manifest ]                  │
+└──────────────────────────────────────────────┘
+```
+
+### Dean Clicks "View Manifest" — Stop-by-Stop Detail
+
+```
+GET /api/manifest/voyages/{voyageId}
+```
+
+The API figures out which bookings **load**, **unload**, and **stay on board** at each stop by matching `fromLocation`/`toLocation` to `VoyageStop.location.code`:
+
+```mermaid
+graph LR
+    subgraph "Stop 1: Nassau (NAS) — Departs 8:00 AM"
+        L1["📥 LOAD:<br/>• Booking A (4× Dry Box → MHA)<br/>• Booking B (2× Frozen Box → GTC)<br/>• Booking D (Roberts Family → MHA)<br/>• Booking E (James Knowles → GTC)"]
+    end
+
+    subgraph "Stop 2: Green Turtle Cay (GTC) — 11:00 AM → 12:30 PM"
+        U2["📤 UNLOAD:<br/>• Booking B (2× Frozen Box ✅)<br/>• Booking E (James Knowles ✅)"]
+        S2["🔒 STAYS ON BOARD:<br/>• Booking A (4× Dry Box)<br/>• Booking D (Roberts Family)"]
+        L2["📥 LOAD:<br/>• Booking C (3× Dry Box → MHA)"]
+    end
+
+    subgraph "Stop 3: Marsh Harbour (MHA) — Arrives 2:00 PM"
+        U3["📤 UNLOAD:<br/>• Booking A (4× Dry Box ✅)<br/>• Booking C (3× Dry Box ✅)<br/>• Booking D (Roberts Family ✅)"]
+    end
+
+    L1 --> U2
+    L1 --> S2
+    S2 --> U3
+    L2 --> U3
+```
+
+### The Actual UI Shows 3 Stop Cards:
+
+#### 🟢 Stop 1 — Nassau (NAS) `Departure: 8:00 AM`
+
+| Section | Booking | Type | From → To | Amount | Payment |
+|---------|---------|------|-----------|--------|---------|
+| **📥 LOADING (4)** | | | | | |
+| | CB-001 (John Pinder) | 🟫 DRY | NAS → MHA | $156.80 | ⚠️ UNPAID |
+| | CB-002 (Maria Wells) | 🧊 FROZEN | NAS → GTC | $123.20 | ⚠️ UNPAID |
+| | PB-001 (Roberts Family) | 👥 4 pax | NAS → MHA | $308.00 | ⚠️ UNPAID |
+| | PB-002 (James Knowles) | 👥 1 pax | NAS → GTC | $72.80 | ⚠️ UNPAID |
+
+> **Total On Board after this stop: 5 bookings**
+
+---
+
+#### 🟡 Stop 2 — Green Turtle Cay (GTC) `11:00 AM → 12:30 PM`
+
+| Section | Booking | Type | From → To | Amount | Payment |
+|---------|---------|------|-----------|--------|---------|
+| **📤 UNLOADING (2)** | | | | | |
+| | CB-002 (Maria Wells) | 🧊 FROZEN | NAS → GTC | $123.20 | ⚠️ UNPAID |
+| | PB-002 (James Knowles) | 👥 1 pax | NAS → GTC | $72.80 | ⚠️ UNPAID |
+| **🔒 STAYS ON BOARD (2)** | | | | | |
+| | CB-001 (John Pinder) | 🟫 DRY | NAS → MHA | $156.80 | ⚠️ UNPAID |
+| | PB-001 (Roberts Family) | 👥 4 pax | NAS → MHA | $308.00 | ⚠️ UNPAID |
+| **📥 LOADING (1)** | | | | | |
+| | CB-003 (Alex Curry) | 🟫 DRY | GTC → MHA | $100.80 | ⚠️ UNPAID |
+
+> **Total On Board after this stop: 3 bookings** (2 stayed + 1 new - 2 unloaded)
+
+---
+
+#### 🔴 Stop 3 — Marsh Harbour (MHA) `Arrival: 2:00 PM`
+
+| Section | Booking | Type | From → To | Amount | Payment |
+|---------|---------|------|-----------|--------|---------|
+| **📤 UNLOADING (3)** | | | | | |
+| | CB-001 (John Pinder) | 🟫 DRY | NAS → MHA | $156.80 | ⚠️ UNPAID |
+| | CB-003 (Alex Curry) | 🟫 DRY | GTC → MHA | $100.80 | ⚠️ UNPAID |
+| | PB-001 (Roberts Family) | 👥 4 pax | NAS → MHA | $308.00 | ⚠️ UNPAID |
+
+> **Total On Board: 0** — All cargo and passengers delivered! ✅
+
+---
+
+### How the Stop-by-Stop Logic Works (Behind the Scenes)
+
+```typescript
+// The API builds a lookup: location code → stop order
+// NAS → 1, GTC → 2, MHA → 3
+
+// For each booking, it determines:
+// loadStopOrder  = stopOrderByCode[booking.fromLocation]
+// unloadStopOrder = stopOrderByCode[booking.toLocation]
+
+// Then for each stop, it categorizes:
+// LOAD      = bookings where loadStopOrder === this stop
+// UNLOAD    = bookings where unloadStopOrder === this stop
+// STAYS     = bookings where loadStopOrder < this stop AND unloadStopOrder > this stop
+// ON BOARD  = loadStopOrder <= this stop AND unloadStopOrder >= this stop
+```
+
+---
+
+## 🎬 Scene 4: Print the Manifest
+
+Dean clicks the **🖨️ Print** button on the manifest detail. The system:
+1. Opens a print-optimized view
+2. Shows each stop card with load/unload/stays sections
+3. Includes the voyage summary header (voyage number, ship, date, totals)
+4. Prints clean black & white for dock workers
+
+---
+
+## 🎬 Scene 5: Payments Come In
+
+### Customer Pays Online (Stripe)
+John Pinder goes to `https://deanshipping.com/paynow`, enters his invoice number `CB-001`:
+
+```mermaid
+sequenceDiagram
+    participant John as 🧑 John Pinder
+    participant PayNow as 💳 Pay Now Page
+    participant API as 🔌 /api/stripe/checkout
+    participant Stripe as 💰 Stripe
+
+    John->>PayNow: Enter invoice "CB-001"
+    PayNow->>API: POST {invoiceNo: "CB-001"}
+    API->>Stripe: Create Checkout Session ($156.80)
+    Stripe-->>John: Redirect to payment page
+    John->>Stripe: Pay with card
+    Stripe->>API: Webhook → checkout.session.completed
+    API->>API: Mark Invoice PAID ✅
+    API->>API: Update CargoBooking paymentStatus = PAID
+```
+
+### Agent Processes Cash at Cashier
+The Roberts Family pays cash at the dock. Agent goes to **Cashier** (`/cashier`):
+1. Search invoice `PB-001`
+2. Select payment mode: **Cash**
+3. Enter received amount: $308.00
+4. Click **Process Payment**
+5. Invoice marked PAID ✅
+
+---
+
+## 🎬 Scene 6: Dashboard Overview
+
+Back on the **Admin Dashboard** (`/admin/dashboard`), Dean sees real-time stats:
+
+```
+GET /api/dashboard
+```
+
+```
+┌───────────────┬─────────────┬───────────────┬──────────────┐
+│ 📦 Total      │ 💰 Total    │ ⏳ Unpaid     │ ✅ Paid      │
+│ Shipments: 5  │ Revenue:    │ Invoices: 3   │ Invoices: 2  │
+│               │ $689.60     │ $296.80       │ $464.80      │
+└───────────────┴─────────────┴───────────────┴──────────────┘
+```
+
+---
+
+## 🎬 Scene 7: Public Schedule Display
+
+Meanwhile, customers visiting `https://deanshipping.com/schedule` see the published schedule:
+
+```
+GET /api/schedules?published=true&startDate=2026-03-02&endDate=2026-03-08
+```
+
+```
+┌──────────────────────────────────────────────────────┐
+│  📅 WEEKLY SCHEDULE — March 2-8, 2026                │
+├─────────────┬──────────────────────────────────────────
+│ Wednesday   │  🚢 MV Captain Dean                    │
+│ March 5     │  Nassau → GTC → Marsh Harbour           │
+│             │                                         │
+│             │  6:00 AM  Nassau: Freight Drop Off       │
+│             │  11:00 AM GTC: Freight Pick Up/Drop Off  │
+│             │  2:00 PM  Marsh Harbour: Freight Pick Up │
+└─────────────┴──────────────────────────────────────────
+```
+
+---
+
+## 🔄 Complete Data Flow Diagram
+
+```mermaid
+graph TB
+    subgraph "1️⃣ Admin Creates"
+        A[Schedule Management] -->|Create & Launch| B[Schedule + Events]
+        B -->|Auto-generate| C[Voyage + VoyageStops]
+    end
+
+    subgraph "2️⃣ Agents Book"
+        D[Cargo Booking Page] -->|POST /api/bookings/cargo| E[CargoBooking + CargoItems + Invoice]
+        F[Passenger Booking Page] -->|POST /api/bookings/passenger| G[PassengerBooking + Luggage + Invoice]
+        E -->|Link to| C
+        G -->|Link to| C
+    end
+
+    subgraph "3️⃣ Operations"
+        C --> H[Manifest Page]
+        H -->|GET /api/manifest/voyages| I[Voyage List with Summaries]
+        H -->|GET /api/manifest/voyages/id| J[Stop-by-Stop Manifest]
+        J --> K[Per-stop: Load / Unload / Stays]
+        K -->|🖨️| L[Print for Dock Workers]
+    end
+
+    subgraph "4️⃣ Payments"
+        M[Customer: Pay Now] -->|Stripe| N[Invoice Marked PAID]
+        O[Agent: Cashier] -->|Cash/Card| N
+        N -->|Update| E
+        N -->|Update| G
+    end
+
+    subgraph "5️⃣ Monitoring"
+        P[Admin Dashboard] -->|Stats & Charts| Q[Revenue / Bookings / Alerts]
+        R[Public Schedule] -->|Published Only| S[Weekly Grid for Customers]
+    end
+```
+
+---
+
+## 🗝️ Key Relationships Recap
+
+| Entity | Links To | Purpose |
+|--------|----------|---------|
+| **Schedule** | → ScheduleEvent[] | Days/times/locations |
+| **Schedule** | → Voyage[] | Generated voyages |
+| **Voyage** | → VoyageStop[] (NEW) | Multi-stop route |
+| **Voyage** | → CargoBooking[] | Cargo assigned to voyage |
+| **Voyage** | → PassengerBooking[] | Passengers assigned |
+| **CargoBooking** | → CargoItem[] | Individual items |
+| **CargoBooking** | → Invoice | Payment tracking |
+| **PassengerBooking** | → PassengerLuggage[] | Bags & special items |
+| **PassengerBooking** | → Invoice | Payment tracking |
+| **Invoice** | → Stripe/Cashier | Payment processing |
+
+---
+
+## 💡 What's New vs. Before
+
+| Feature | Before | After |
+|---------|--------|-------|
+| **Voyage routing** | Simple `from` → [to](file:///d:/Shipping/dean-shipping-ltd/app/%28dashboard%29/manifest/page.tsx#282-393) (2 locations only) | Multi-stop: `from` → stop1 → stop2 → ... → [to](file:///d:/Shipping/dean-shipping-ltd/app/%28dashboard%29/manifest/page.tsx#282-393) via `VoyageStop[]` |
+| **Manifest view** | Flat list of all bookings | **Stop-by-stop** with Load/Unload/Stays sections |
+| **Passenger booking** | Picked from all locations | **Auto-filters** to voyage stops when voyage selected |
+| **Voyage summary** | Basic count | Full breakdown: cargo by type, passengers, revenue, paid/unpaid |
+| **Manifest API** | Single query | Two endpoints: list view + detail view with stop-by-stop logic |
+
+> [!TIP]
+> The manifest's stop-by-stop view is designed for **dock workers** — at each port, they can instantly see what needs to come off the ship, what needs to go on, and what stays.

@@ -44,9 +44,13 @@ export interface DecodedFirebaseToken {
  */
 export async function verifyFirebaseToken(token: string): Promise<DecodedFirebaseToken> {
     // ── TEMPORARY BYPASS ──────────────────────────────────────────────────────
-    // Active when NEXT_PUBLIC_BYPASS_OTP=true (works in both dev & production).
-    // Remove this block — or unset the env var — before going live.
-    if (process.env.NEXT_PUBLIC_BYPASS_OTP === "true" && token.startsWith("bypass-mock-token-")) {
+    // Active only when NEXT_PUBLIC_BYPASS_OTP=true AND NODE_ENV is not "production".
+    // It can never be switched on in a production deployment.
+    if (
+        process.env.NODE_ENV !== "production" &&
+        process.env.NEXT_PUBLIC_BYPASS_OTP === "true" &&
+        token.startsWith("bypass-mock-token-")
+    ) {
         console.warn("[OTP BYPASS] Skipping Firebase token verification.");
         return {
             uid: "bypass-uid-" + token.split("-").pop(),

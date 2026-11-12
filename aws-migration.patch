@@ -1,0 +1,471 @@
+From 4e4f8a0676bd122ef482788f659800422b61cc5a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 12 Nov 2026 16:17:26 +0000
+Subject: [PATCH] Prepare for client AWS hosting: server scripts, auth fixes,
+ env-based Firebase
+
+- Re-enable password check for agent/admin login
+- Disable OTP bypass in production builds
+- Require auth on GET /api/invoices (users see only their own)
+- Firebase web config from NEXT_PUBLIC_FIREBASE_* env vars
+- Add deploy/ (setup-server.sh, deploy.sh, PM2 config, cron, env template)
+- Add scripts/create-admin.js and .npmrc (legacy-peer-deps)
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013uJTkPezFjTRsyurCJynhT
+---
+ .npmrc                         |  1 +
+ app/api/auth/login/route.ts    | 14 +++----
+ app/api/auth/register/route.ts |  5 ++-
+ app/api/invoices/route.ts      | 12 ++++--
+ deploy/cron-launch.sh          | 15 +++++++
+ deploy/deploy.sh               | 34 ++++++++++++++++
+ deploy/ecosystem.config.js     | 20 ++++++++++
+ deploy/env.production.example  | 50 ++++++++++++++++++++++++
+ deploy/setup-server.sh         | 70 +++++++++++++++++++++++++++++++++
+ lib/firebase-admin.ts          | 10 +++--
+ lib/firebase.ts                | 23 ++++++-----
+ scripts/create-admin.js        | 71 ++++++++++++++++++++++++++++++++++
+ 12 files changed, 301 insertions(+), 24 deletions(-)
+ create mode 100644 .npmrc
+ create mode 100755 deploy/cron-launch.sh
+ create mode 100755 deploy/deploy.sh
+ create mode 100644 deploy/ecosystem.config.js
+ create mode 100644 deploy/env.production.example
+ create mode 100755 deploy/setup-server.sh
+ create mode 100644 scripts/create-admin.js
+
+diff --git a/.npmrc b/.npmrc
+new file mode 100644
+index 0000000..521a9f7
+--- /dev/null
++++ b/.npmrc
+@@ -0,0 +1 @@
++legacy-peer-deps=true
+diff --git a/app/api/auth/login/route.ts b/app/api/auth/login/route.ts
+index 235a8d9..cc89c4f 100644
+--- a/app/api/auth/login/route.ts
++++ b/app/api/auth/login/route.ts
+@@ -98,13 +98,13 @@ export async function POST(request: NextRequest) {
+                     );
+                 }
+ 
+-                // const isPasswordValid = await comparePassword(password, user.password);
+-                // if (!isPasswordValid) {
+-                //     return NextResponse.json(
+-                //         { error: "Invalid password" },
+-                //         { status: 401 }
+-                //     );
+-                // }
++                const isPasswordValid = await comparePassword(password, user.password);
++                if (!isPasswordValid) {
++                    return NextResponse.json(
++                        { error: "Invalid mobile number or password" },
++                        { status: 401 }
++                    );
++                }
+             }
+         }
+ 
+diff --git a/app/api/auth/register/route.ts b/app/api/auth/register/route.ts
+index 8222aed..0d335dd 100644
+--- a/app/api/auth/register/route.ts
++++ b/app/api/auth/register/route.ts
+@@ -25,7 +25,10 @@ export async function POST(request: NextRequest) {
+         // Verify the Firebase ID token
+         // (bypass-mock-token- is accepted when NEXT_PUBLIC_BYPASS_OTP=true)
+         const decodedToken = await verifyFirebaseToken(firebaseIdToken);
+-        const isBypass = process.env.NEXT_PUBLIC_BYPASS_OTP === "true" && firebaseIdToken.startsWith("bypass-mock-token-");
++        const isBypass =
++            process.env.NODE_ENV !== "production" &&
++            process.env.NEXT_PUBLIC_BYPASS_OTP === "true" &&
++            firebaseIdToken.startsWith("bypass-mock-token-");
+         const firebaseUid = decodedToken.uid;
+ 
+         // Check phone number matches Firebase — skip during bypass (phone_number is null)
+diff --git a/app/api/invoices/route.ts b/app/api/invoices/route.ts
+index 659473d..c047833 100644
+--- a/app/api/invoices/route.ts
++++ b/app/api/invoices/route.ts
+@@ -4,8 +4,12 @@
+ 
+ import { NextRequest, NextResponse } from "next/server";
+ import prisma from "@/lib/prisma";
++import { requireAuth } from "@/lib/auth";
+ 
+ export async function GET(request: NextRequest) {
++    const result = await requireAuth(request);
++    if (result instanceof NextResponse) return result;
++
+     const { searchParams } = new URL(request.url);
+     const page = parseInt(searchParams.get("page") || "1");
+     const limit = parseInt(searchParams.get("limit") || "20");
+@@ -18,10 +22,10 @@ export async function GET(request: NextRequest) {
+ 
+     const where: any = {};
+ 
+-    // Users only see their own invoices
+-    // if (result.user.role === "USER") {
+-    //     where.userId = result.user.id;
+-    // }
++    // Regular users only see their own invoices
++    if (result.user.role === "USER") {
++        where.userId = result.user.id;
++    }
+ 
+     if (status) where.paymentStatus = status;
+ 
+diff --git a/deploy/cron-launch.sh b/deploy/cron-launch.sh
+new file mode 100755
+index 0000000..e9c7f46
+--- /dev/null
++++ b/deploy/cron-launch.sh
+@@ -0,0 +1,15 @@
++#!/usr/bin/env bash
++# Called by cron every 15 minutes (installed by setup-server.sh).
++# Publishes schedules that are due and creates their voyages.
++cd "$(dirname "$0")/.."
++
++SECRET=$(grep -E '^CRON_SECRET=' .env | head -1 | cut -d= -f2- | tr -d "\"' \r")
++if [ -z "$SECRET" ]; then
++  echo "$(date -u +%FT%TZ) CRON_SECRET missing in .env" >> "$HOME/dean-cron.log"
++  exit 1
++fi
++
++curl -fsS -m 60 \
++  -H "Authorization: Bearer $SECRET" \
++  http://127.0.0.1:3000/api/cron/launch-schedules > /dev/null \
++  || echo "$(date -u +%FT%TZ) launch-schedules call failed" >> "$HOME/dean-cron.log"
+diff --git a/deploy/deploy.sh b/deploy/deploy.sh
+new file mode 100755
+index 0000000..e1c1463
+--- /dev/null
++++ b/deploy/deploy.sh
+@@ -0,0 +1,34 @@
++#!/usr/bin/env bash
++# ============================================================
++# Deploy / update the app.  Run from anywhere on the server:
++#     bash deploy/deploy.sh          # normal update
++#     bash deploy/deploy.sh --db     # also sync the database schema (first deploy, or after schema changes)
++# ============================================================
++set -euo pipefail
++cd "$(dirname "$0")/.."
++
++if [ ! -f .env ]; then
++  echo "Missing .env in $(pwd). Copy deploy/env.production.example to .env and fill it in."
++  exit 1
++fi
++
++echo "==> Pulling latest code"
++git pull --ff-only
++
++echo "==> Installing dependencies"
++npm ci --no-audit --no-fund
++npx prisma generate
++
++if [ "${1:-}" = "--db" ]; then
++  echo "==> Syncing database schema (prisma db push)"
++  npx prisma db push
++fi
++
++echo "==> Building"
++NODE_OPTIONS=--max-old-space-size=1536 npm run build
++
++echo "==> (Re)starting app"
++pm2 startOrReload deploy/ecosystem.config.js --update-env
++pm2 save
++
++echo "Done. Check status with: pm2 status   |   logs: pm2 logs dean-shipping"
+diff --git a/deploy/ecosystem.config.js b/deploy/ecosystem.config.js
+new file mode 100644
+index 0000000..e0afff2
+--- /dev/null
++++ b/deploy/ecosystem.config.js
+@@ -0,0 +1,20 @@
++// PM2 process definition. Used by deploy/deploy.sh.
++const path = require("path");
++
++module.exports = {
++  apps: [
++    {
++      name: "dean-shipping",
++      cwd: path.resolve(__dirname, ".."),
++      script: "node_modules/next/dist/bin/next",
++      // Listen on localhost only; Caddy is the public entry point.
++      args: "start -p 3000 -H 127.0.0.1",
++      env: {
++        NODE_ENV: "production",
++        PORT: "3000",
++      },
++      autorestart: true,
++      max_memory_restart: "900M",
++    },
++  ],
++};
+diff --git a/deploy/env.production.example b/deploy/env.production.example
+new file mode 100644
+index 0000000..67eb155
+--- /dev/null
++++ b/deploy/env.production.example
+@@ -0,0 +1,50 @@
++# ============================================================
++# Copy this file to  .env  in the project root on the server
++# (cp deploy/env.production.example .env) and fill in every value.
++# Do NOT put quotes around values unless the line below shows them.
++# ============================================================
++
++# ---- Database (client's Supabase) ----
++# Supabase dashboard -> Connect -> "Session pooler" connection string (port 5432).
++# Use the SESSION pooler: the direct connection is IPv6-only and will not work from EC2.
++DATABASE_URL="postgresql://postgres.PROJECTREF:YOUR_DB_PASSWORD@aws-0-REGION.pooler.supabase.com:5432/postgres"
++
++# ---- App ----
++NEXT_PUBLIC_SITE_URL=https://yourdomain.com
++NEXT_PUBLIC_APP_URL=https://yourdomain.com
++# Generate each secret with:  openssl rand -base64 48
++JWT_SECRET=
++CRON_SECRET=
++# Must stay false in production
++NEXT_PUBLIC_BYPASS_OTP=false
++
++# ---- Supabase Storage (file uploads) ----
++# Supabase dashboard -> Project Settings -> API
++NEXT_PUBLIC_SUPABASE_URL=https://PROJECTREF.supabase.co
++SUPABASE_SERVICE_ROLE_KEY=
++
++# ---- Stripe ----
++STRIPE_SECRET_KEY=
++STRIPE_WEBHOOK_SECRET=
++
++# ---- Firebase (customer phone login) ----
++# Firebase console -> Project settings -> General -> Your apps -> Web app config
++NEXT_PUBLIC_FIREBASE_API_KEY=
++NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=
++NEXT_PUBLIC_FIREBASE_PROJECT_ID=
++NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=
++NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
++NEXT_PUBLIC_FIREBASE_APP_ID=
++# Firebase console -> Project settings -> Service accounts -> Generate new private key
++FIREBASE_PROJECT_ID=
++FIREBASE_CLIENT_EMAIL=
++FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nPASTE_KEY_WITH_\n_FOR_NEWLINES\n-----END PRIVATE KEY-----\n"
++
++# ---- Email (AWS SES SMTP) ----
++# SES console -> SMTP settings. Host depends on the region you verified the domain in.
++SMTP_HOST=email-smtp.us-east-1.amazonaws.com
++SMTP_PORT=587
++SMTP_USER=
++SMTP_PASS=
++EMAIL_FROM="Dean's Shipping Ltd <noreply@yourdomain.com>"
++ADMIN_EMAIL=
+diff --git a/deploy/setup-server.sh b/deploy/setup-server.sh
+new file mode 100755
+index 0000000..4be29b4
+--- /dev/null
++++ b/deploy/setup-server.sh
+@@ -0,0 +1,70 @@
++#!/usr/bin/env bash
++# ============================================================
++# One-time server setup for Dean's Shipping on Ubuntu 24.04 (EC2)
++#
++# Run ONCE, from inside the cloned repo, as the normal user with sudo:
++#     sudo bash deploy/setup-server.sh yourdomain.com
++#
++# What it does:
++#   1. Adds 2 GB swap (a 2 GB server needs it to run `next build`)
++#   2. Installs Node.js 22, PM2 and Caddy (automatic HTTPS)
++#   3. Points Caddy at the app on port 3000 for your domain
++#   4. Makes PM2 start the app on reboot
++#   5. Installs the 15-minute cron that launches due schedules
++# ============================================================
++set -euo pipefail
++
++DOMAIN="${1:?Usage: sudo bash deploy/setup-server.sh yourdomain.com}"
++APP_USER="${SUDO_USER:-ubuntu}"
++APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
++
++if [ "$(id -u)" -ne 0 ]; then
++  echo "Run this with sudo: sudo bash deploy/setup-server.sh $DOMAIN"
++  exit 1
++fi
++
++echo "==> [1/5] Swap"
++if [ ! -f /swapfile ]; then
++  fallocate -l 2G /swapfile
++  chmod 600 /swapfile
++  mkswap /swapfile
++  swapon /swapfile
++  echo '/swapfile none swap sw 0 0' >> /etc/fstab
++else
++  echo "Swap already present, skipping."
++fi
++
++echo "==> [2/5] Node.js 22, PM2, Caddy"
++apt-get update -y
++apt-get install -y curl git ca-certificates gnupg debian-keyring debian-archive-keyring apt-transport-https build-essential
++
++curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
++apt-get install -y nodejs
++npm install -g pm2
++
++curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
++curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/apt/sources.list.d/caddy-stable.list
++apt-get update -y
++apt-get install -y caddy
++
++echo "==> [3/5] Caddy config for $DOMAIN"
++cat > /etc/caddy/Caddyfile <<CADDY
++$DOMAIN {
++    encode gzip
++    reverse_proxy 127.0.0.1:3000
++}
++CADDY
++systemctl enable caddy
++systemctl reload caddy || systemctl restart caddy
++
++echo "==> [4/5] PM2 start on boot"
++env PATH="$PATH:/usr/bin" pm2 startup systemd -u "$APP_USER" --hp "/home/$APP_USER"
++
++echo "==> [5/5] Cron (launch schedules every 15 minutes)"
++chmod +x "$APP_DIR"/deploy/*.sh
++( crontab -u "$APP_USER" -l 2>/dev/null | grep -v 'cron-launch.sh' || true
++  echo "*/15 * * * * $APP_DIR/deploy/cron-launch.sh" ) | crontab -u "$APP_USER" -
++
++echo
++echo "Server setup finished."
++echo "Next: create $APP_DIR/.env (copy deploy/env.production.example), then run: bash deploy/deploy.sh --db"
+diff --git a/lib/firebase-admin.ts b/lib/firebase-admin.ts
+index cfe86ee..384b5d0 100644
+--- a/lib/firebase-admin.ts
++++ b/lib/firebase-admin.ts
+@@ -44,9 +44,13 @@ export interface DecodedFirebaseToken {
+  */
+ export async function verifyFirebaseToken(token: string): Promise<DecodedFirebaseToken> {
+     // ── TEMPORARY BYPASS ──────────────────────────────────────────────────────
+-    // Active when NEXT_PUBLIC_BYPASS_OTP=true (works in both dev & production).
+-    // Remove this block — or unset the env var — before going live.
+-    if (process.env.NEXT_PUBLIC_BYPASS_OTP === "true" && token.startsWith("bypass-mock-token-")) {
++    // Active only when NEXT_PUBLIC_BYPASS_OTP=true AND NODE_ENV is not "production".
++    // It can never be switched on in a production deployment.
++    if (
++        process.env.NODE_ENV !== "production" &&
++        process.env.NEXT_PUBLIC_BYPASS_OTP === "true" &&
++        token.startsWith("bypass-mock-token-")
++    ) {
+         console.warn("[OTP BYPASS] Skipping Firebase token verification.");
+         return {
+             uid: "bypass-uid-" + token.split("-").pop(),
+diff --git a/lib/firebase.ts b/lib/firebase.ts
+index a74c3b3..1586dbe 100644
+--- a/lib/firebase.ts
++++ b/lib/firebase.ts
+@@ -1,14 +1,19 @@
+-import { initializeApp } from "firebase/app";
++import { initializeApp, getApps, getApp } from "firebase/app";
+ import { getAuth, RecaptchaVerifier, signInWithPhoneNumber } from "firebase/auth";
+ 
++// Firebase web config comes from environment variables so each deployment
++// (client account) uses its own Firebase project. These NEXT_PUBLIC_ values
++// are inlined at build time, so they must be present in .env before `npm run build`.
+ const firebaseConfig = {
+-  apiKey: "AIzaSyD2OnI7IiGc2cgMQnKySCS6q9fhlbRWfT8",
+-  authDomain: "login-with-firebase-ff94b.firebaseapp.com",
+-  projectId: "login-with-firebase-ff94b",
+-  storageBucket: "login-with-firebase-ff94b.firebasestorage.app",
+-  messagingSenderId: "558166981009",
+-  appId: "1:558166981009:web:e42b656b147400599b0230"
++  // Placeholder keeps the build from crashing when the env is not set yet;
++  // phone login simply will not work until the real values are provided.
++  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "missing-firebase-api-key",
++  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
++  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
++  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
++  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
++  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
+ };
+ 
+-const app = initializeApp(firebaseConfig);
+-export const auth = getAuth(app);
+\ No newline at end of file
++const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
++export const auth = getAuth(app);
+diff --git a/scripts/create-admin.js b/scripts/create-admin.js
+new file mode 100644
+index 0000000..10a8677
+--- /dev/null
++++ b/scripts/create-admin.js
+@@ -0,0 +1,71 @@
++// ============================================================
++// Create (or reset) an admin / staff login on a fresh database.
++//
++// Usage (from the project root, on the server):
++//   node --env-file=.env scripts/create-admin.js \
++//     --email owner@example.com --mobile 2425551234 \
++//     --password 'A-Strong-Password' --first Cicily --last Dean
++//
++// Optional: --country +1   --role ADMIN|AGENT   (default ADMIN)
++// Running it again for the same email resets that user's password.
++// ============================================================
++const { PrismaClient } = require("@prisma/client");
++const bcrypt = require("bcryptjs");
++
++function arg(name) {
++  const i = process.argv.indexOf(`--${name}`);
++  return i > -1 ? process.argv[i + 1] : undefined;
++}
++
++async function main() {
++  const email = arg("email");
++  const mobileRaw = arg("mobile");
++  const password = arg("password");
++  const firstName = arg("first");
++  const lastName = arg("last");
++  const countryCode = arg("country") || "+1";
++  const role = (arg("role") || "ADMIN").toUpperCase();
++
++  if (!email || !mobileRaw || !password || !firstName || !lastName) {
++    console.error("Missing arguments. Required: --email --mobile --password --first --last");
++    process.exit(1);
++  }
++  if (!["ADMIN", "AGENT"].includes(role)) {
++    console.error("--role must be ADMIN or AGENT");
++    process.exit(1);
++  }
++  if (password.length < 8) {
++    console.error("Password must be at least 8 characters.");
++    process.exit(1);
++  }
++
++  // Login strips the country code, so store digits only (no +, spaces or dashes).
++  const mobileNumber = mobileRaw.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
++  const hashed = await bcrypt.hash(password, 10);
++
++  const prisma = new PrismaClient();
++  try {
++    const user = await prisma.user.upsert({
++      where: { email },
++      update: { password: hashed, role, isActive: true },
++      create: {
++        email,
++        firstName,
++        lastName,
++        countryCode,
++        mobileNumber,
++        role,
++        password: hashed,
++        isActive: true,
++      },
++    });
++    console.log(`OK: ${user.role} ${user.email} (login with mobile ${user.mobileNumber})`);
++  } finally {
++    await prisma.$disconnect();
++  }
++}
++
++main().catch((e) => {
++  console.error("Failed:", e.message);
++  process.exit(1);
++});
+-- 
+2.43.0
+

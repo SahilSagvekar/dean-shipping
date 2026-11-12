@@ -25,7 +25,10 @@ export async function POST(request: NextRequest) {
         // Verify the Firebase ID token
         // (bypass-mock-token- is accepted when NEXT_PUBLIC_BYPASS_OTP=true)
         const decodedToken = await verifyFirebaseToken(firebaseIdToken);
-        const isBypass = process.env.NEXT_PUBLIC_BYPASS_OTP === "true" && firebaseIdToken.startsWith("bypass-mock-token-");
+        const isBypass =
+            process.env.NODE_ENV !== "production" &&
+            process.env.NEXT_PUBLIC_BYPASS_OTP === "true" &&
+            firebaseIdToken.startsWith("bypass-mock-token-");
         const firebaseUid = decodedToken.uid;
 
         // Check phone number matches Firebase — skip during bypass (phone_number is null)

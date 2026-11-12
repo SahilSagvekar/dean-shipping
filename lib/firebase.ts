@@ -1,14 +1,19 @@
-import { initializeApp } from "firebase/app";
+import { initializeApp, getApps, getApp } from "firebase/app";
 import { getAuth, RecaptchaVerifier, signInWithPhoneNumber } from "firebase/auth";
 
+// Firebase web config comes from environment variables so each deployment
+// (client account) uses its own Firebase project. These NEXT_PUBLIC_ values
+// are inlined at build time, so they must be present in .env before `npm run build`.
 const firebaseConfig = {
-  apiKey: "AIzaSyD2OnI7IiGc2cgMQnKySCS6q9fhlbRWfT8",
-  authDomain: "login-with-firebase-ff94b.firebaseapp.com",
-  projectId: "login-with-firebase-ff94b",
-  storageBucket: "login-with-firebase-ff94b.firebasestorage.app",
-  messagingSenderId: "558166981009",
-  appId: "1:558166981009:web:e42b656b147400599b0230"
+  // Placeholder keeps the build from crashing when the env is not set yet;
+  // phone login simply will not work until the real values are provided.
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "missing-firebase-api-key",
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
 };
 
-const app = initializeApp(firebaseConfig);
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);

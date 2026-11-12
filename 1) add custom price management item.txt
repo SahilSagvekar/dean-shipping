@@ -1,0 +1,35 @@
+1) add custom price management items: admin can add custome price management items like coffin, wood ply's etc
+
+2) add fix pricing:
+adult: 80 + 10% vat
+child: 50' + 10% vat *age specific) if child age 3 to 12 years + make the vat customizable
+infant: 0-2 years old 
+
+3)Trash Feature: if people dont come to take there stuff it can be added to trash and it will be stored in the sb but it wont be visible until manully accessed
+
+4)oversimplify ui on manifest page and add muititple usefull filters(for week ,trip by trip, location by location and data, car, drybox etc, voyages)
+
+5)admin can delete stuff
+
+6)offline booking for agents
+
+7)edit button for invoice and add more stuff in the invoice
+
+8)signature + pic feature for receiving delivery, (offline + online)
+
+9)Improve vehicle waitlist according to the clients need as discussed in prev meeting
+
+
+Vehicle Management:
+1) this is how they use vehivle management in there current system anyone calls anydat of wee add them to bevhivle waitlist, on the day of shipment contact them on and them to bring the vihcke and when they pay they get added to the manifest and if they refuse we delete them
+they can sign to pick up  and when we can get the possession of car we send  pic so it confirmwed
+so I wanna try to optimize the websites vehicle management according to the above so the client can use it with ease and not much changes
+after we make the changes to vehicle management we also need to make this entire page page offline
+
+2) I wanna add a delivery feature: what will happen in this is when the cutomers come to take there items from ship has reached the cutomers need to sign in the app and the agent will also take a picture of the item. This will be stored in the app as proof that the item is delivered
+this entire feature needs to be offline as well.
+
+3) Trash Feature: if people dont come to take there stuff it can be added to trash and it will be stored in the sb but it wont be visible until manully accessed
+
+4)oversimplify ui on manifest page and add muititple usefull filters(for week ,trip by trip, location by location and data, car, drybox etc, voyages)
+

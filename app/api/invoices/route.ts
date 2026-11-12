@@ -4,8 +4,12 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { requireAuth } from "@/lib/auth";
 
 export async function GET(request: NextRequest) {
+    const result = await requireAuth(request);
+    if (result instanceof NextResponse) return result;
+
     const { searchParams } = new URL(request.url);
     const page = parseInt(searchParams.get("page") || "1");
     const limit = parseInt(searchParams.get("limit") || "20");
@@ -18,10 +22,10 @@ export async function GET(request: NextRequest) {
 
     const where: any = {};
 
-    // Users only see their own invoices
-    // if (result.user.role === "USER") {
-    //     where.userId = result.user.id;
-    // }
+    // Regular users only see their own invoices
+    if (result.user.role === "USER") {
+        where.userId = result.user.id;
+    }
 
     if (status) where.paymentStatus = status;
 
