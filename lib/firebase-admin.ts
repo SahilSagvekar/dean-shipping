@@ -30,8 +30,11 @@ function getFirebaseAdmin() {
     });
 }
 
-const app = getFirebaseAdmin();
-export const adminAuth = getAuth(app);
+// Created lazily so the app (and staff login) still works when Firebase
+// credentials are not configured yet. Only phone-OTP flows need them.
+export function getAdminAuth() {
+    return getAuth(getFirebaseAdmin());
+}
 
 export interface DecodedFirebaseToken {
     uid: string;
@@ -60,7 +63,7 @@ export async function verifyFirebaseToken(token: string): Promise<DecodedFirebas
     // ──────────────────────────────────────────────────────────────────────────
 
     try {
-        const decodedToken = await adminAuth.verifyIdToken(token);
+        const decodedToken = await getAdminAuth().verifyIdToken(token);
         return {
             uid: decodedToken.uid,
             phone_number: decodedToken.phone_number || null,
@@ -76,7 +79,7 @@ export async function verifyFirebaseToken(token: string): Promise<DecodedFirebas
  */
 export async function getFirebaseUserByPhone(phoneNumber: string) {
     try {
-        return await adminAuth.getUserByPhoneNumber(phoneNumber);
+        return await getAdminAuth().getUserByPhoneNumber(phoneNumber);
     } catch {
         return null;
     }
@@ -87,7 +90,7 @@ export async function getFirebaseUserByPhone(phoneNumber: string) {
  */
 export async function deleteFirebaseUser(uid: string) {
     try {
-        await adminAuth.deleteUser(uid);
+        await getAdminAuth().deleteUser(uid);
     } catch (error) {
         console.error("Failed to delete Firebase user:", error);
     }

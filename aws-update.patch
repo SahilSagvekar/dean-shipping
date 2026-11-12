@@ -1,0 +1,158 @@
+diff --git a/deploy/env.production.example b/deploy/env.production.example
+index 67eb155..4b633ff 100644
+--- a/deploy/env.production.example
++++ b/deploy/env.production.example
+@@ -10,8 +10,9 @@
+ DATABASE_URL="postgresql://postgres.PROJECTREF:YOUR_DB_PASSWORD@aws-0-REGION.pooler.supabase.com:5432/postgres"
+ 
+ # ---- App ----
+-NEXT_PUBLIC_SITE_URL=https://yourdomain.com
+-NEXT_PUBLIC_APP_URL=https://yourdomain.com
++# Before the domain is connected use http://YOUR_SERVER_IP ; after: https://yourdomain.com
++NEXT_PUBLIC_SITE_URL=http://YOUR_SERVER_IP
++NEXT_PUBLIC_APP_URL=http://YOUR_SERVER_IP
+ # Generate each secret with:  openssl rand -base64 48
+ JWT_SECRET=
+ CRON_SECRET=
+diff --git a/deploy/set-domain.sh b/deploy/set-domain.sh
+new file mode 100755
+index 0000000..b355dcd
+--- /dev/null
++++ b/deploy/set-domain.sh
+@@ -0,0 +1,42 @@
++#!/usr/bin/env bash
++# ============================================================
++# Connect your domain to an already-running server.
++# Do this AFTER the domain's A record points at the server's IP.
++#     sudo bash deploy/set-domain.sh yourdomain.com
++# Then rebuild so the new URL is picked up:
++#     bash deploy/deploy.sh
++# ============================================================
++set -euo pipefail
++
++DOMAIN="${1:?Usage: sudo bash deploy/set-domain.sh yourdomain.com}"
++APP_USER="${SUDO_USER:-ubuntu}"
++APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
++
++if [ "$(id -u)" -ne 0 ]; then
++  echo "Run this with sudo: sudo bash deploy/set-domain.sh $DOMAIN"
++  exit 1
++fi
++
++cat > /etc/caddy/Caddyfile <<CADDY
++$DOMAIN {
++    encode gzip
++    reverse_proxy 127.0.0.1:3000
++}
++CADDY
++systemctl reload caddy || systemctl restart caddy
++
++# Update the public URLs in .env (as the normal user so file ownership stays correct)
++sudo -u "$APP_USER" sed -i \
++  -e "s|^NEXT_PUBLIC_SITE_URL=.*|NEXT_PUBLIC_SITE_URL=https://$DOMAIN|" \
++  -e "s|^NEXT_PUBLIC_APP_URL=.*|NEXT_PUBLIC_APP_URL=https://$DOMAIN|" \
++  "$APP_DIR/.env"
++
++echo
++echo "Caddy now serves https://$DOMAIN and .env URLs are updated."
++echo "Now run:  bash deploy/deploy.sh      (rebuilds with the new URL)"
++echo
++echo "Then finish these (all need the domain):"
++echo "  1. Stripe  -> add webhook https://$DOMAIN/api/stripe/webhook (event: checkout.session.completed),"
++echo "                put the whsec_ in .env as STRIPE_WEBHOOK_SECRET, then: pm2 restart dean-shipping"
++echo "  2. Firebase -> Authentication -> Settings -> Authorized domains -> add $DOMAIN"
++echo "  3. SES      -> verify the domain (DKIM records) and update EMAIL_FROM in .env"
+diff --git a/deploy/setup-server.sh b/deploy/setup-server.sh
+index 4be29b4..689a9ec 100755
+--- a/deploy/setup-server.sh
++++ b/deploy/setup-server.sh
+@@ -3,7 +3,10 @@
+ # One-time server setup for Dean's Shipping on Ubuntu 24.04 (EC2)
+ #
+ # Run ONCE, from inside the cloned repo, as the normal user with sudo:
+-#     sudo bash deploy/setup-server.sh yourdomain.com
++#     sudo bash deploy/setup-server.sh              # no domain yet: serves plain HTTP on the server IP
++#     sudo bash deploy/setup-server.sh yourdomain.com   # domain already pointing at this server: HTTPS
++#
++# Connecting the domain later:  sudo bash deploy/set-domain.sh yourdomain.com
+ #
+ # What it does:
+ #   1. Adds 2 GB swap (a 2 GB server needs it to run `next build`)
+@@ -14,12 +17,12 @@
+ # ============================================================
+ set -euo pipefail
+ 
+-DOMAIN="${1:?Usage: sudo bash deploy/setup-server.sh yourdomain.com}"
++DOMAIN="${1:-}"
+ APP_USER="${SUDO_USER:-ubuntu}"
+ APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+ 
+ if [ "$(id -u)" -ne 0 ]; then
+-  echo "Run this with sudo: sudo bash deploy/setup-server.sh $DOMAIN"
++  echo "Run this with sudo: sudo bash deploy/setup-server.sh [yourdomain.com]"
+   exit 1
+ fi
+ 
+@@ -47,9 +50,15 @@ curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/
+ apt-get update -y
+ apt-get install -y caddy
+ 
+-echo "==> [3/5] Caddy config for $DOMAIN"
++if [ -z "$DOMAIN" ]; then
++  echo "==> [3/5] Caddy config: plain HTTP on the server IP (no domain yet)"
++  SITE_ADDRESS=":80"
++else
++  echo "==> [3/5] Caddy config for $DOMAIN (HTTPS)"
++  SITE_ADDRESS="$DOMAIN"
++fi
+ cat > /etc/caddy/Caddyfile <<CADDY
+-$DOMAIN {
++$SITE_ADDRESS {
+     encode gzip
+     reverse_proxy 127.0.0.1:3000
+ }
+diff --git a/lib/firebase-admin.ts b/lib/firebase-admin.ts
+index 384b5d0..126529f 100644
+--- a/lib/firebase-admin.ts
++++ b/lib/firebase-admin.ts
+@@ -30,8 +30,11 @@ function getFirebaseAdmin() {
+     });
+ }
+ 
+-const app = getFirebaseAdmin();
+-export const adminAuth = getAuth(app);
++// Created lazily so the app (and staff login) still works when Firebase
++// credentials are not configured yet. Only phone-OTP flows need them.
++export function getAdminAuth() {
++    return getAuth(getFirebaseAdmin());
++}
+ 
+ export interface DecodedFirebaseToken {
+     uid: string;
+@@ -60,7 +63,7 @@ export async function verifyFirebaseToken(token: string): Promise<DecodedFirebas
+     // ──────────────────────────────────────────────────────────────────────────
+ 
+     try {
+-        const decodedToken = await adminAuth.verifyIdToken(token);
++        const decodedToken = await getAdminAuth().verifyIdToken(token);
+         return {
+             uid: decodedToken.uid,
+             phone_number: decodedToken.phone_number || null,
+@@ -76,7 +79,7 @@ export async function verifyFirebaseToken(token: string): Promise<DecodedFirebas
+  */
+ export async function getFirebaseUserByPhone(phoneNumber: string) {
+     try {
+-        return await adminAuth.getUserByPhoneNumber(phoneNumber);
++        return await getAdminAuth().getUserByPhoneNumber(phoneNumber);
+     } catch {
+         return null;
+     }
+@@ -87,7 +90,7 @@ export async function getFirebaseUserByPhone(phoneNumber: string) {
+  */
+ export async function deleteFirebaseUser(uid: string) {
+     try {
+-        await adminAuth.deleteUser(uid);
++        await getAdminAuth().deleteUser(uid);
+     } catch (error) {
+         console.error("Failed to delete Firebase user:", error);
+     }

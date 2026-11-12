@@ -3,7 +3,10 @@
 # One-time server setup for Dean's Shipping on Ubuntu 24.04 (EC2)
 #
 # Run ONCE, from inside the cloned repo, as the normal user with sudo:
-#     sudo bash deploy/setup-server.sh yourdomain.com
+#     sudo bash deploy/setup-server.sh              # no domain yet: serves plain HTTP on the server IP
+#     sudo bash deploy/setup-server.sh yourdomain.com   # domain already pointing at this server: HTTPS
+#
+# Connecting the domain later:  sudo bash deploy/set-domain.sh yourdomain.com
 #
 # What it does:
 #   1. Adds 2 GB swap (a 2 GB server needs it to run `next build`)
@@ -14,12 +17,12 @@
 # ============================================================
 set -euo pipefail
 
-DOMAIN="${1:?Usage: sudo bash deploy/setup-server.sh yourdomain.com}"
+DOMAIN="${1:-}"
 APP_USER="${SUDO_USER:-ubuntu}"
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 
 if [ "$(id -u)" -ne 0 ]; then
-  echo "Run this with sudo: sudo bash deploy/setup-server.sh $DOMAIN"
+  echo "Run this with sudo: sudo bash deploy/setup-server.sh [yourdomain.com]"
   exit 1
 fi
 
@@ -47,9 +50,15 @@ curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' > /etc/
 apt-get update -y
 apt-get install -y caddy
 
-echo "==> [3/5] Caddy config for $DOMAIN"
+if [ -z "$DOMAIN" ]; then
+  echo "==> [3/5] Caddy config: plain HTTP on the server IP (no domain yet)"
+  SITE_ADDRESS=":80"
+else
+  echo "==> [3/5] Caddy config for $DOMAIN (HTTPS)"
+  SITE_ADDRESS="$DOMAIN"
+fi
 cat > /etc/caddy/Caddyfile <<CADDY
-$DOMAIN {
+$SITE_ADDRESS {
     encode gzip
     reverse_proxy 127.0.0.1:3000
 }
