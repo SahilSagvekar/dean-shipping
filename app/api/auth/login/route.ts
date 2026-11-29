@@ -8,6 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { generateToken, createAuditLog, getClientIp, comparePassword } from "@/lib/auth";
 import { verifyFirebaseToken } from "@/lib/firebase-admin";
+import { nationalCandidates, userMatchesPhone } from "@/lib/phone-match";
 
 // Define Role type locally to avoid build issues
 type Role = "USER" | "AGENT" | "ADMIN";
@@ -41,27 +42,34 @@ export async function POST(request: NextRequest) {
 
             // Verify the Firebase ID token
             decodedToken = await verifyFirebaseToken(firebaseIdToken);
-            const phoneNumber = decodedToken.phone_number || mobileNumber;
             isDevMode = process.env.NODE_ENV === "development" && firebaseIdToken.startsWith("dev-mock-token-");
+            const isBypass = decodedToken.uid.startsWith("bypass-uid-");
 
-            if (!phoneNumber && !isDevMode) {
+            // The phone must come from the verified Firebase token. The request body's
+            // mobileNumber is only trusted in dev bypass mode (never in production).
+            const phoneNumber: string | null =
+                decodedToken.phone_number ||
+                (isDevMode || isBypass ? (mobileNumber ? String(mobileNumber) : null) : null);
+
+            if (!phoneNumber) {
                 return NextResponse.json(
                     { error: "Phone number not found in Firebase token" },
                     { status: 400 }
                 );
             }
 
-            const strippedPhone = phoneNumber?.replace(/^\+\d{1,3}/, "") || "";
-
-            user = await prisma.user.findFirst({
-                where: {
-                    OR: [
-                        { firebaseUid: decodedToken.uid },
-                        { mobileNumber: strippedPhone },
-                        ...(isDevMode && mobileNumber ? [{ mobileNumber }] : []),
-                    ],
-                },
-            });
+            // 1) Existing Firebase account, 2) exact countryCode+mobileNumber match
+            user = await prisma.user.findFirst({ where: { firebaseUid: decodedToken.uid } });
+            if (!user) {
+                const candidates = await prisma.user.findMany({
+                    where: { mobileNumber: { in: [...nationalCandidates(phoneNumber), phoneNumber] } },
+                });
+                user = candidates.find((u: any) => userMatchesPhone(u, phoneNumber)) ?? null;
+                // Dev bypass may send a bare national number with no country code
+                if (!user && (isDevMode || isBypass)) {
+                    user = candidates.find((u: any) => u.mobileNumber === phoneNumber) ?? null;
+                }
+            }
         } else {
             // Agent or Admin login
             if (!mobileNumber || !password) {

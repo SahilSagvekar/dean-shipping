@@ -34,7 +34,8 @@ export async function POST(request: NextRequest) {
         // Check phone number matches Firebase — skip during bypass (phone_number is null)
         const firebasePhone = decodedToken.phone_number;
         const fullMobile = `${countryCode || "+1"}${mobileNumber}`;
-        if (!isBypass && firebasePhone && firebasePhone !== fullMobile) {
+        // Outside bypass the token must carry a phone number and it must match exactly
+        if (!isBypass && (!firebasePhone || firebasePhone !== fullMobile)) {
             return NextResponse.json(
                 { error: "Phone number mismatch with Firebase verification" },
                 { status: 400 }
