@@ -149,10 +149,39 @@ function ScheduleItem({ data, compact = false }: { data: Schedule; compact?: boo
               <div className={compact ? 'pl-6' : 'pl-7'}>
                 <p className={`${compact ? 'text-sm' : 'text-[18px]'} font-black text-emerald-300 uppercase leading-tight`}>{event.type}</p>
                 {stopsCount > 0 && (
-                  <p className={`${compact ? 'text-[11px]' : 'text-[14px]'} font-medium text-white/60 flex items-center gap-1`}>
-                    <Train className="w-3.5 h-3.5" />
-                    {stopsCount} stop{stopsCount > 1 ? 's' : ''}
-                  </p>
+                  <div className={compact ? 'mt-1' : 'mt-1.5'}>
+                    <p className={`${compact ? 'text-[11px]' : 'text-[14px]'} font-medium text-white/60 flex items-center gap-1`}>
+                      <Train className="w-3.5 h-3.5" />
+                      {stopsCount} stop{stopsCount > 1 ? 's' : ''}
+                    </p>
+                    {/* Intermediate stops: where, when, and what happens there */}
+                    <ul className={`${compact ? 'mt-1 space-y-1' : 'mt-1.5 space-y-1.5'} border-l-2 border-emerald-400/40 pl-3`}>
+                      {[...(event.stops || [])]
+                        .sort((a, b) => (a.stopOrder ?? 0) - (b.stopOrder ?? 0))
+                        .map((stop, si) => (
+                          <li key={stop.id || si} className="text-white/85 leading-snug">
+                            <div className={`${compact ? 'text-[12px]' : 'text-[14px]'} font-semibold flex flex-wrap items-center gap-x-2`}>
+                              <span>{stop.location}</span>
+                              {(stop.arrivalTime || stop.departureTime) && (
+                                <span className="text-white/60 font-medium">
+                                  {stop.arrivalTime}
+                                  {stop.arrivalTime && stop.departureTime ? " — " : ""}
+                                  {stop.departureTime}
+                                </span>
+                              )}
+                            </div>
+                            {stop.activities && stop.activities.length > 0 && (
+                              <p className={`${compact ? 'text-[10px]' : 'text-[12px]'} font-medium text-emerald-300/90 uppercase tracking-wide`}>
+                                {stop.activities.join(" · ")}
+                              </p>
+                            )}
+                            {stop.notes && (
+                              <p className={`${compact ? 'text-[10px]' : 'text-[12px]'} text-white/60 italic`}>({stop.notes})</p>
+                            )}
+                          </li>
+                        ))}
+                    </ul>
+                  </div>
                 )}
                 {event.notes && <p className={`${compact ? 'text-[11px]' : 'text-[14px]'} font-medium text-white/80 italic`}>({event.notes})</p>}
               </div>
