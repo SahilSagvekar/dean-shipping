@@ -19,6 +19,7 @@ interface AdminUser {
 function AdminManagementContent() {
   const { apiFetch, user: currentUser } = useAuth();
   const [activeTab, setActiveTab] = useState<'add' | 'view' | 'change'>('add');
+  const [showAdminPassword, setShowAdminPassword] = useState(false);
   const [showOldPassword, setShowOldPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -235,12 +236,22 @@ function AdminManagementContent() {
               </div>
               <div>
                 <label className="block text-[18px] lg:text-[22px] font-medium mb-2">Password</label>
-                <input
-                  type="password"
-                  value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                  className="w-full border border-[#296341] rounded-[4px] px-4 py-2 text-[16px] lg:text-[18px] bg-white shadow-sm outline-none"
-                />
+                <div className="relative">
+                  <input
+                    type={showAdminPassword ? 'text' : 'password'}
+                    value={formData.password}
+                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                    className="w-full border border-[#296341] rounded-[4px] pl-4 pr-12 py-2 text-[16px] lg:text-[18px] bg-white shadow-sm outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowAdminPassword(!showAdminPassword)}
+                    aria-label={showAdminPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500"
+                  >
+                    {showAdminPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                  </button>
+                </div>
               </div>
             </div>
 
