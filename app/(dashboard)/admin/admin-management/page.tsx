@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { Plus, Grid3x3, RefreshCw, Trash2, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { COUNTRY_CODES } from '@/lib/country-codes';
 import imgLogo from "@/app/assets/0630bc807bbd9122cb449e66c33d18d13536d121.png";
 import imgAdminIcon from "@/app/assets/502abc0f15e7e21e1f5df5c5bb93c870c70bbf38.png";
 import { useAuth } from '@/lib/auth-context';
@@ -29,6 +30,7 @@ function AdminManagementContent() {
     firstName: '',
     lastName: '',
     email: '',
+    countryCode: '+1',
     mobileNumber: '',
     password: '',
     role: 'ADMIN' as const,
@@ -85,6 +87,7 @@ function AdminManagementContent() {
           firstName: '',
           lastName: '',
           email: '',
+          countryCode: '+1',
           mobileNumber: '',
           password: '',
           role: 'ADMIN',
@@ -227,12 +230,26 @@ function AdminManagementContent() {
               </div>
               <div>
                 <label className="block text-[18px] lg:text-[22px] font-medium mb-2">Mobile Number</label>
-                <input
-                  type="text"
-                  value={formData.mobileNumber}
-                  onChange={(e) => setFormData({ ...formData, mobileNumber: e.target.value })}
-                  className="w-full border border-[#296341] rounded-[4px] px-4 py-2 text-[16px] lg:text-[18px] bg-white shadow-sm outline-none"
-                />
+                <div className="flex gap-2">
+                  <select
+                    value={formData.countryCode}
+                    onChange={(e) => setFormData({ ...formData, countryCode: e.target.value })}
+                    aria-label="Country code"
+                    className="w-[110px] shrink-0 border border-[#296341] rounded-[4px] px-2 py-2 text-[16px] lg:text-[18px] bg-white shadow-sm outline-none"
+                  >
+                    {COUNTRY_CODES.map((c) => (
+                      <option key={c.label} value={c.code}>{c.label}</option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={formData.mobileNumber}
+                    onChange={(e) => setFormData({ ...formData, mobileNumber: e.target.value })}
+                    placeholder="2421234567"
+                    className="w-full min-w-0 border border-[#296341] rounded-[4px] px-4 py-2 text-[16px] lg:text-[18px] bg-white shadow-sm outline-none"
+                  />
+                </div>
               </div>
               <div>
                 <label className="block text-[18px] lg:text-[22px] font-medium mb-2">Password</label>
