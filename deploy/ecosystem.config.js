@@ -16,5 +16,15 @@ module.exports = {
       autorestart: true,
       max_memory_restart: "900M",
     },
+    {
+      // Publishes due ferry schedules and creates their voyages.
+      // Runs once at start, then PM2 re-runs it every 15 minutes.
+      name: "dean-cron",
+      cwd: path.resolve(__dirname, ".."),
+      script: "deploy/cron-launch.sh",
+      interpreter: "bash",
+      cron_restart: "*/15 * * * *",
+      autorestart: false,
+    },
   ],
 };
