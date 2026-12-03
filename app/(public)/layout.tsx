@@ -16,7 +16,7 @@ export default function PublicLayout({
 
     return (
         <>
-            {showHeaderFooter && <Header currentPage={pathname.replace('/', '')} onNavigate={() => { }} />}
+            {(showHeaderFooter || pathname === '/paynow') && <Header currentPage={pathname.replace('/', '')} onNavigate={() => { }} />}
             {children}
             {showHeaderFooter && <Footer />}
         </>

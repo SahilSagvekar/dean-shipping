@@ -169,7 +169,7 @@ function PayNowContent() {
         (invoice.paymentStatus === "UNPAID" || invoice.paymentStatus === "PARTIAL");
 
     return (
-        <div className="h-dvh flex flex-col overflow-hidden bg-gradient-to-br from-[#f0f8f4] via-white to-[#f0f8f4]">
+        <div className="h-dvh flex flex-col overflow-hidden pt-[72px] md:pt-[136px] bg-gradient-to-br from-[#f0f8f4] via-white to-[#f0f8f4]">
             {/* ── Header Bar ─────────────────────────────────────────────────── */}
             <div className="bg-[#296341] text-white shrink-0 py-4 md:py-5 px-4 text-center relative overflow-hidden">
                 {/* Decorative circles */}
@@ -177,7 +177,7 @@ function PayNowContent() {
                 <div className="absolute -bottom-16 -right-8 w-48 h-48 rounded-full bg-white/5" />
 
                 <div className="relative z-10">
-                    <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-white/10 mb-2">
+                    <div className="hidden [@media(min-height:850px)]:inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-white/10 mb-2">
                         <CreditCard className="w-6 h-6" />
                     </div>
                     <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">
