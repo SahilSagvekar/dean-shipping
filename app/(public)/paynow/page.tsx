@@ -170,25 +170,6 @@ function PayNowContent() {
 
     return (
         <div className="h-dvh flex flex-col overflow-hidden pt-[72px] md:pt-[136px] bg-gradient-to-br from-[#f0f8f4] via-white to-[#f0f8f4]">
-            {/* ── Header Bar ─────────────────────────────────────────────────── */}
-            <div className="bg-[#296341] text-white shrink-0 py-4 md:py-5 px-4 text-center relative overflow-hidden">
-                {/* Decorative circles */}
-                <div className="absolute -top-24 -left-16 w-64 h-64 rounded-full bg-white/5" />
-                <div className="absolute -bottom-16 -right-8 w-48 h-48 rounded-full bg-white/5" />
-
-                <div className="relative z-10">
-                    <div className="hidden [@media(min-height:850px)]:inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-white/10 mb-2">
-                        <CreditCard className="w-6 h-6" />
-                    </div>
-                    <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">
-                        Pay Your Invoice
-                    </h1>
-                    <p className="mt-1 text-emerald-200 text-sm md:text-base max-w-md mx-auto">
-                        Secure online payment for Dean&apos;s Shipping Ltd
-                    </p>
-                </div>
-            </div>
-
             <div className="flex-1 min-h-0 overflow-y-auto">
             <div className="max-w-2xl mx-auto px-4 py-4 md:py-5 space-y-4">
                 {/* ── Cancelled Banner ─────────────────────────────────────────── */}
