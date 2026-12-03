@@ -169,27 +169,28 @@ function PayNowContent() {
         (invoice.paymentStatus === "UNPAID" || invoice.paymentStatus === "PARTIAL");
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-[#f0f8f4] via-white to-[#f0f8f4] pt-[72px] md:pt-[120px]">
+        <div className="h-dvh flex flex-col overflow-hidden bg-gradient-to-br from-[#f0f8f4] via-white to-[#f0f8f4]">
             {/* ── Header Bar ─────────────────────────────────────────────────── */}
-            <div className="bg-[#296341] text-white py-8 md:py-12 px-4 text-center relative overflow-hidden">
+            <div className="bg-[#296341] text-white shrink-0 py-4 md:py-5 px-4 text-center relative overflow-hidden">
                 {/* Decorative circles */}
                 <div className="absolute -top-24 -left-16 w-64 h-64 rounded-full bg-white/5" />
                 <div className="absolute -bottom-16 -right-8 w-48 h-48 rounded-full bg-white/5" />
 
                 <div className="relative z-10">
-                    <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-white/10 mb-4">
-                        <CreditCard className="w-8 h-8" />
+                    <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-white/10 mb-2">
+                        <CreditCard className="w-6 h-6" />
                     </div>
-                    <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight">
+                    <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight">
                         Pay Your Invoice
                     </h1>
-                    <p className="mt-2 text-emerald-200 text-base md:text-lg max-w-md mx-auto">
+                    <p className="mt-1 text-emerald-200 text-sm md:text-base max-w-md mx-auto">
                         Secure online payment for Dean&apos;s Shipping Ltd
                     </p>
                 </div>
             </div>
 
-            <div className="max-w-2xl mx-auto px-4 py-10 space-y-6">
+            <div className="flex-1 min-h-0 overflow-y-auto">
+            <div className="max-w-2xl mx-auto px-4 py-4 md:py-5 space-y-4">
                 {/* ── Cancelled Banner ─────────────────────────────────────────── */}
                 {cancelled && (
                     <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-xl p-4 text-amber-800">
@@ -204,12 +205,12 @@ function PayNowContent() {
                 )}
 
                 {/* ── Search Card ──────────────────────────────────────────────── */}
-                <div className="bg-white rounded-2xl shadow-lg border border-gray-100 p-6 md:p-8">
+                <div className="bg-white rounded-2xl shadow-lg border border-gray-100 p-5">
                     <h2 className="text-lg font-bold text-gray-800 mb-1 flex items-center gap-2">
                         <Receipt className="w-5 h-5 text-[#296341]" />
                         Find Invoice
                     </h2>
-                    <p className="text-sm text-gray-400 mb-5">
+                    <p className="text-sm text-gray-400 mb-3">
                         Enter your invoice number to view and pay outstanding balance
                     </p>
 
@@ -460,11 +461,11 @@ function PayNowContent() {
 
                 {/* ── How it works ─────────────────────────────────────────────── */}
                 {!invoice && !isSearching && (
-                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-                        <h3 className="font-semibold text-gray-700 mb-4 text-sm uppercase tracking-widest">
+                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
+                        <h3 className="font-semibold text-gray-700 mb-3 text-sm uppercase tracking-widest">
                             How it works
                         </h3>
-                        <div className="space-y-4">
+                        <div className="space-y-3">
                             {[
                                 {
                                     step: "1",
@@ -497,6 +498,7 @@ function PayNowContent() {
                         </div>
                     </div>
                 )}
+            </div>
             </div>
         </div>
     );
