@@ -13,6 +13,8 @@ export async function GET(
     { params }: { params: Promise<{ id: string }> }
 ) {
     const { id } = await params;
+    // Invoice numbers are stored as DSL-2026-0001 but shown as #DSL-2026-0001; accept both
+    const invoiceKey = id.trim().replace(/^#/, "");
 
 
     // Try to find by ID first, then by invoice number
@@ -45,7 +47,12 @@ export async function GET(
     // If not found by ID, try invoice number
     if (!invoice) {
         invoice = await prisma.invoice.findFirst({
-            where: { invoiceNo: id },
+            where: {
+                OR: [
+                    { invoiceNo: { equals: invoiceKey, mode: "insensitive" } },
+                    { invoiceNo: { equals: `#${invoiceKey}`, mode: "insensitive" } },
+                ],
+            },
             include: {
                 user: {
                     select: {
