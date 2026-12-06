@@ -71,7 +71,8 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 
   // Prevent body scroll when sidebar is open
   useEffect(() => {
-    if (isOpen) {
+    // Only lock scrolling for the mobile drawer; on desktop the sidebar sits beside the page
+    if (isOpen && typeof window !== "undefined" && window.innerWidth < 1024) {
       document.body.style.overflow = "hidden";
     } else {
       document.body.style.overflow = "";
@@ -251,7 +252,7 @@ export function Sidebar({
     <>
       {/* Backdrop */}
       <div
-        className={`fixed inset-0 bg-black/50 backdrop-blur-sm z-40 transition-opacity duration-300 
+        className={`fixed inset-0 bg-black/50 backdrop-blur-sm z-40 lg:hidden transition-opacity duration-300 
           ${isOpen ? "opacity-100" : "opacity-0 pointer-events-none"}`}
         onClick={close}
       />

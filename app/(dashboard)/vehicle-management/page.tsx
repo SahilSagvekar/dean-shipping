@@ -9,6 +9,7 @@ import {
   CreditCard, Search, Camera, PenLine, CheckCircle2,
   ImagePlus, PhoneCall, Truck, PackageCheck, WifiOff,
 } from "lucide-react";
+import { useSidebar } from "@/components/sidebar";
 import DashboardBanner from "@/components/ui/DashboardBanner";
 import image2 from "@/app/assets/cc1821c6ea8a81adb203fcf9b1bb2ee371bbcbed.png";
 import imgLogo from "@/app/assets/0630bc807bbd9122cb449e66c33d18d13536d121.png";
@@ -391,6 +392,7 @@ function PickupModal({ vehicle, onClose, onSave }: {
 // ─────────────────────────────────────────────────────────────
 
 export default function VehicleWaitlistPage() {
+  const { isOpen: sidebarOpen } = useSidebar();
   const { apiFetch, user, isLoading: authLoading } = useAuth();
 
   const [isOffline, setIsOffline]           = useState(false);
@@ -970,25 +972,57 @@ export default function VehicleWaitlistPage() {
 
               {/* Bulk action bar */}
               {selectedIds.length > 0 && (
-                <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-40 w-[95%] max-w-[800px] animate-in slide-in-from-bottom-8 duration-500">
-                  <div className="bg-[#132540] rounded-2xl p-4 sm:p-6 shadow-2xl border border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4">
-                    <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 rounded-full bg-[#296341] flex items-center justify-center text-white font-black text-lg">{selectedIds.length}</div>
-                      <div><p className="text-white font-black uppercase tracking-widest text-sm">Vehicles Selected</p><p className="text-[#296341] text-xs font-bold italic">Bulk Registry Update Active</p></div>
-                    </div>
-                    <div className="flex items-center gap-2 overflow-x-auto w-full sm:w-auto pb-2 sm:pb-0">
-                      <div className="flex items-center gap-1 border-r border-white/10 pr-2 mr-2">
-                        {Object.entries(STATUS_CONFIG).map(([key, config]) => (
-                          <button key={key} onClick={() => handleBulkStatusUpdate(key as Vehicle["status"])} disabled={isSubmitting} className={`px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-tighter whitespace-nowrap transition-all active:scale-95 disabled:opacity-50 ${config.bg} ${config.text} hover:scale-105 shadow-sm`}>{config.label}</button>
-                        ))}
+                <div className={`fixed bottom-24 left-1/2 -translate-x-1/2 z-40 w-[95%] max-w-[760px] animate-in slide-in-from-bottom-8 duration-300 ${sidebarOpen ? "lg:left-[calc(50%+160px)] lg:w-[calc(95%-320px)]" : ""}`}>
+                  <div className="bg-[#132540] rounded-2xl p-4 sm:p-5 shadow-2xl border border-white/10 space-y-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-11 h-11 rounded-full bg-[#296341] flex items-center justify-center text-white font-black text-lg">{selectedIds.length}</div>
+                        <div>
+                          <p className="text-white font-black text-base leading-tight">{selectedIds.length === 1 ? "1 vehicle selected" : `${selectedIds.length} vehicles selected`}</p>
+                          <p className="text-white/60 text-xs font-medium">Choose what to change for all of them</p>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1">
-                        {Object.entries(PAYMENT_STATUS_CONFIG).map(([key, config]) => (
-                          <button key={key} onClick={() => handleBulkPaymentUpdate(key as Vehicle["paymentStatus"])} disabled={isSubmitting} className={`px-3 py-1.5 rounded-full text-[10px] font-black uppercase tracking-tighter whitespace-nowrap transition-all active:scale-95 disabled:opacity-50 ${config.bg} ${config.text} hover:scale-105 shadow-sm flex items-center gap-1`}><CreditCard className="w-3 h-3" />{config.label}</button>
-                        ))}
-                      </div>
-                      <button onClick={() => setSelectedIds([])} className="p-2 text-white/50 hover:text-white transition-colors ml-2"><X className="w-6 h-6" /></button>
+                      <button onClick={() => setSelectedIds([])} className="flex items-center gap-1 px-3 py-2 rounded-lg text-white/80 hover:text-white hover:bg-white/10 text-sm font-bold transition-colors" aria-label="Clear selection">
+                        <X className="w-4 h-4" /> Clear
+                      </button>
                     </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <label className="block">
+                        <span className="block text-white/70 text-xs font-bold uppercase tracking-wide mb-1">Change status to</span>
+                        <select
+                          value=""
+                          disabled={isSubmitting}
+                          onChange={(e) => {
+                            const key = e.target.value;
+                            if (!key) return;
+                            const label = (STATUS_CONFIG as any)[key]?.label || key;
+                            if (confirm(`Set ${selectedIds.length} vehicle${selectedIds.length > 1 ? "s" : ""} to "${label}"?`)) handleBulkStatusUpdate(key as Vehicle["status"]);
+                          }}
+                          className="w-full h-11 rounded-lg bg-white text-gray-900 font-bold px-3 outline-none focus:ring-2 focus:ring-[#296341] disabled:opacity-50 cursor-pointer"
+                        >
+                          <option value="">Select status…</option>
+                          {Object.entries(STATUS_CONFIG).map(([key, config]) => (<option key={key} value={key}>{config.label}</option>))}
+                        </select>
+                      </label>
+                      <label className="block">
+                        <span className="block text-white/70 text-xs font-bold uppercase tracking-wide mb-1">Mark payment as</span>
+                        <select
+                          value=""
+                          disabled={isSubmitting}
+                          onChange={(e) => {
+                            const key = e.target.value;
+                            if (!key) return;
+                            const label = (PAYMENT_STATUS_CONFIG as any)[key]?.label || key;
+                            if (confirm(`Mark ${selectedIds.length} vehicle${selectedIds.length > 1 ? "s" : ""} as "${label}"?`)) handleBulkPaymentUpdate(key as Vehicle["paymentStatus"]);
+                          }}
+                          className="w-full h-11 rounded-lg bg-white text-gray-900 font-bold px-3 outline-none focus:ring-2 focus:ring-[#296341] disabled:opacity-50 cursor-pointer"
+                        >
+                          <option value="">Select payment…</option>
+                          {Object.entries(PAYMENT_STATUS_CONFIG).map(([key, config]) => (<option key={key} value={key}>{config.label}</option>))}
+                        </select>
+                      </label>
+                    </div>
+                    {isSubmitting && (<p className="text-white/70 text-sm font-medium flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Updating…</p>)}
                   </div>
                 </div>
               )}
