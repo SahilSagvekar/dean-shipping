@@ -45,7 +45,7 @@ function AdminManagementContent() {
   const fetchAdmins = async () => {
     setIsLoading(true);
     try {
-      const res = await apiFetch('/api/users?role=ADMIN');
+      const res = await apiFetch('/api/users?role=ADMIN&active=true');
       if (res.ok) {
         const data = await res.json();
         setAdmins(data.users || []);
@@ -119,7 +119,8 @@ function AdminManagementContent() {
         toast.success('Admin deleted');
         fetchAdmins();
       } else {
-        toast.error('Action failed');
+        const data = await res.json().catch(() => ({}));
+        toast.error(data.error || 'Action failed');
       }
     } catch (err) {
       toast.error('An error occurred');

@@ -20,6 +20,8 @@ export async function GET(request: NextRequest) {
 
     const where: any = {};
     if (role) where.role = role;
+    // ?active=true hides deactivated ("deleted") users
+    if (searchParams.get("active") === "true") where.isActive = true;
     if (search) {
         where.OR = [
             { firstName: { contains: search, mode: "insensitive" } },

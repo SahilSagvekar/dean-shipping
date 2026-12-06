@@ -126,7 +126,20 @@ export async function DELETE(
 
     const { id } = await params;
 
+    if (id === result.user.id) {
+        return NextResponse.json({ error: "You cannot delete your own account" }, { status: 400 });
+    }
+
     try {
+        // Never remove the last active admin
+        const target = await prisma.user.findUnique({ where: { id }, select: { role: true, isActive: true } });
+        if (target?.role === "ADMIN" && target.isActive) {
+            const activeAdmins = await prisma.user.count({ where: { role: "ADMIN", isActive: true } });
+            if (activeAdmins <= 1) {
+                return NextResponse.json({ error: "Cannot delete the last active admin" }, { status: 400 });
+            }
+        }
+
         // Soft delete - deactivate the user
         await prisma.user.update({
             where: { id },

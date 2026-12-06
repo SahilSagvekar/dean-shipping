@@ -46,7 +46,7 @@ function AgentManagementContent() {
     setLoading(true);
     try {
       const token = localStorage.getItem("token");
-      const res = await fetch('/api/users?role=AGENT', {
+      const res = await fetch('/api/users?role=AGENT&active=true', {
         headers: {
           ...(token ? { "Authorization": `Bearer ${token}` } : {}),
         }
