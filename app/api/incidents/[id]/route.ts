@@ -21,7 +21,7 @@ export async function GET(
         where: { id },
         include: {
             reportedBy: {
-                select: { firstName: true, lastName: true, role: true, email: true },
+                select: { firstName: true, lastName: true, role: true, email: true, mobileNumber: true, designation: true },
             },
         },
     });

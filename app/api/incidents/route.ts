@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
             where,
             include: {
                 reportedBy: {
-                    select: { firstName: true, lastName: true, role: true },
+                    select: { firstName: true, lastName: true, role: true, mobileNumber: true, designation: true },
                 },
             },
             orderBy: { createdAt: "desc" },

@@ -16,6 +16,12 @@ import {
   ShieldAlert,
   ChevronLeft,
   ChevronRight,
+  X,
+  Hash,
+  ShieldCheck,
+  FileText,
+  Phone,
+  Package,
 } from 'lucide-react';
 
 interface Incident {
@@ -27,12 +33,20 @@ interface Incident {
   severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
   status: 'OPEN' | 'INVESTIGATING' | 'RESOLVED' | 'CLOSED';
   date: string;
-  time?: string;
+  time?: string | null;
   createdAt: string;
+  invoiceNo?: string | null;
+  insuranceTaken?: boolean;
+  shipmentDetails?: string | null;
+  images?: string[];
+  resolution?: string | null;
+  resolvedAt?: string | null;
   reportedBy: {
     firstName: string;
     lastName: string;
     role: string;
+    mobileNumber?: string | null;
+    designation?: string | null;
   };
 }
 
@@ -54,6 +68,37 @@ export default function AdminIncidentsPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Incident | null>(null);
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [resolutionText, setResolutionText] = useState('');
+  const [savingNote, setSavingNote] = useState(false);
+
+  const openIncident = (inc: Incident) => {
+    setSelected(inc);
+    setResolutionText(inc.resolution || '');
+  };
+
+  const saveResolution = async () => {
+    if (!selected) return;
+    setSavingNote(true);
+    try {
+      const res = await apiFetch(`/api/incidents/${selected.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ resolution: resolutionText }),
+      });
+      if (res.ok) {
+        toast.success('Resolution note saved');
+        setIncidents(prev => prev.map(i => i.id === selected.id ? { ...i, resolution: resolutionText } : i));
+        setSelected({ ...selected, resolution: resolutionText });
+      } else {
+        toast.error('Failed to save note');
+      }
+    } catch {
+      toast.error('Failed to save note');
+    } finally {
+      setSavingNote(false);
+    }
+  };
 
   const fetchIncidents = async (currentPage = page) => {
     setIsLoading(true);
@@ -96,6 +141,7 @@ export default function AdminIncidentsPage() {
       if (res.ok) {
         toast.success(`Incident marked as ${newStatus.toLowerCase()}`);
         setIncidents(prev => prev.map(inc => inc.id === id ? { ...inc, status: newStatus as any } : inc));
+        setSelected(prev => (prev && prev.id === id ? { ...prev, status: newStatus as any } : prev));
       } else {
         toast.error("Failed to update incident status");
       }
@@ -233,11 +279,12 @@ export default function AdminIncidentsPage() {
               return (
                 <div
                   key={incident.id}
-                  className={`grid grid-cols-[2fr_1fr_1fr_1fr_1fr_auto] gap-4 items-center px-4 py-3 hover:bg-gray-50/70 transition-colors ${i < filteredIncidents.length - 1 ? 'border-b border-gray-50' : ''}`}
+                  onClick={() => openIncident(incident)}
+                  className={`cursor-pointer grid grid-cols-[2fr_1fr_1fr_1fr_1fr_auto] gap-4 items-center px-4 py-3 hover:bg-gray-50/70 transition-colors ${i < filteredIncidents.length - 1 ? 'border-b border-gray-50' : ''}`}
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-[#132540] truncate">{incident.title}</p>
-                    <p className="text-xs text-gray-400 truncate">{incident.incidentType} · #{incident.id.slice(-6)}</p>
+                    <p className="text-xs text-gray-400 truncate">{incident.incidentType} · #{incident.id.slice(-6)}{incident.images && incident.images.length > 0 ? ` · ${incident.images.length} photo${incident.images.length > 1 ? 's' : ''}` : ''}</p>
                   </div>
 
                   <div className="flex items-center gap-1.5 min-w-0">
@@ -265,7 +312,7 @@ export default function AdminIncidentsPage() {
                     {updatingId === incident.id ? (
                       <Loader2 className="w-4 h-4 animate-spin text-gray-400" />
                     ) : (
-                      <div className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[11px] font-semibold ${sc.classes}`}>
+                      <div onClick={(e) => e.stopPropagation()} className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[11px] font-semibold ${sc.classes}`}>
                         {sc.icon}
                         <select
                           value={incident.status}
@@ -335,7 +382,117 @@ export default function AdminIncidentsPage() {
         {!isLoading && pagination.totalPages <= 1 && filteredIncidents.length > 0 && (
           <p className="text-xs text-gray-400 mt-3 text-right">{pagination.total} incident{pagination.total !== 1 ? 's' : ''}</p>
         )}
+
+        {/* Incident detail */}
+        {selected && (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-6 bg-black/50" onClick={() => setSelected(null)}>
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+              <div className="sticky top-0 bg-white z-10 flex items-start justify-between gap-4 p-5 border-b border-gray-100">
+                <div className="min-w-0">
+                  <h2 className="text-xl font-black text-[#132540] break-words">{selected.title}</h2>
+                  <p className="text-sm text-gray-400">{selected.incidentType} · #{selected.id.slice(-6)}</p>
+                </div>
+                <button onClick={() => setSelected(null)} className="p-2 rounded-lg hover:bg-gray-100 text-gray-500" aria-label="Close"><X className="w-5 h-5" /></button>
+              </div>
+
+              <div className="p-5 space-y-6">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className={`inline-flex px-2.5 py-1 rounded-md text-xs font-bold border ${severityStyles[selected.severity]}`}>{selected.severity}</span>
+                  <label className="flex items-center gap-2 text-sm text-gray-500">
+                    Status
+                    <select
+                      value={selected.status}
+                      onChange={(e) => updateStatus(selected.id, e.target.value)}
+                      className="border border-gray-200 rounded-lg px-2 py-1 text-sm font-semibold text-gray-800 outline-none"
+                    >
+                      <option value="OPEN">Open</option>
+                      <option value="INVESTIGATING">Investigating</option>
+                      <option value="RESOLVED">Resolved</option>
+                      <option value="CLOSED">Closed</option>
+                    </select>
+                  </label>
+                  {selected.resolvedAt && (<span className="text-xs text-gray-400">Resolved {new Date(selected.resolvedAt).toLocaleString()}</span>)}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <Info icon={<User className="w-4 h-4" />} label="Reported by" value={`${selected.reportedBy.firstName} ${selected.reportedBy.lastName}`} sub={[selected.reportedBy.designation, selected.reportedBy.role].filter(Boolean).join(' · ')} />
+                  <Info icon={<Phone className="w-4 h-4" />} label="Contact phone" value={selected.reportedBy.mobileNumber || 'Not available'} />
+                  <Info icon={<MapPin className="w-4 h-4" />} label="Location" value={selected.location} />
+                  <Info icon={<Calendar className="w-4 h-4" />} label="Incident date & time" value={`${new Date(selected.date).toLocaleDateString()}${selected.time ? ` at ${selected.time}` : ''}`} sub={`Reported ${new Date(selected.createdAt).toLocaleString()}`} />
+                  <Info icon={<Hash className="w-4 h-4" />} label="Invoice number" value={selected.invoiceNo || 'None'} />
+                  <Info icon={<ShieldCheck className="w-4 h-4" />} label="Insurance taken" value={selected.insuranceTaken ? 'Yes' : 'No'} />
+                </div>
+
+                <div>
+                  <h3 className="flex items-center gap-2 text-xs font-bold text-gray-400 uppercase tracking-wider mb-2"><FileText className="w-4 h-4" /> Incident details</h3>
+                  <p className="text-sm text-gray-800 whitespace-pre-wrap break-words bg-gray-50 rounded-xl p-4">{selected.description || 'No description'}</p>
+                </div>
+
+                {selected.shipmentDetails && (
+                  <div>
+                    <h3 className="flex items-center gap-2 text-xs font-bold text-gray-400 uppercase tracking-wider mb-2"><Package className="w-4 h-4" /> Shipment details</h3>
+                    <p className="text-sm text-gray-800 whitespace-pre-wrap break-words bg-gray-50 rounded-xl p-4">{selected.shipmentDetails}</p>
+                  </div>
+                )}
+
+                <div>
+                  <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Photos {selected.images && selected.images.length > 0 ? `(${selected.images.length})` : ''}</h3>
+                  {selected.images && selected.images.length > 0 ? (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                      {selected.images.map((url, i) => (
+                        <button key={i} type="button" onClick={() => setPhoto(url)} className="aspect-square rounded-xl overflow-hidden border border-gray-100 bg-gray-50 hover:opacity-90">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={url} alt={`Incident photo ${i + 1}`} className="w-full h-full object-cover" loading="lazy" />
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-sm text-gray-400">No photos were attached to this report.</p>
+                  )}
+                </div>
+
+                <div>
+                  <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Resolution note</h3>
+                  <textarea
+                    value={resolutionText}
+                    onChange={(e) => setResolutionText(e.target.value)}
+                    placeholder="What was done about this incident?"
+                    className="w-full border border-gray-200 rounded-xl p-3 text-sm min-h-[90px] outline-none focus:ring-2 focus:ring-[#296341]/20"
+                  />
+                  <div className="flex justify-end mt-2">
+                    <button
+                      onClick={saveResolution}
+                      disabled={savingNote || resolutionText === (selected.resolution || '')}
+                      className="px-4 py-2 rounded-lg bg-[#132540] text-white text-sm font-bold disabled:opacity-40 flex items-center gap-2"
+                    >
+                      {savingNote && <Loader2 className="w-4 h-4 animate-spin" />} Save note
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Full-size photo */}
+        {photo && (
+          <div className="fixed inset-0 z-[80] bg-black/85 flex items-center justify-center p-4" onClick={() => setPhoto(null)}>
+            <button className="absolute top-4 right-4 p-2 rounded-full bg-white/90" aria-label="Close photo"><X className="w-5 h-5" /></button>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={photo} alt="Incident photo" className="max-w-full max-h-full object-contain rounded-lg" onClick={(e) => e.stopPropagation()} />
+          </div>
+        )}
       </div>
+    </div>
+  );
+}
+
+function Info({ icon, label, value, sub }: { icon: React.ReactNode; label: string; value: string; sub?: string }) {
+  return (
+    <div className="bg-gray-50 rounded-xl p-3">
+      <p className="flex items-center gap-1.5 text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">{icon} {label}</p>
+      <p className="text-sm font-semibold text-gray-800 break-words">{value}</p>
+      {sub ? <p className="text-xs text-gray-400 mt-0.5">{sub}</p> : null}
     </div>
   );
 }
