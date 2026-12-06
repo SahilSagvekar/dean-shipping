@@ -370,8 +370,8 @@ export default function CashierPage() {
                         <span className="text-[15px] font-medium">${invoice.totalAmount.toFixed(2)}</span>
                         <span className="text-[12px] text-gray-400 ml-1">(${invoice.subtotal.toFixed(2)} + ${invoice.vatAmount.toFixed(2)} VAT)</span>
                       </div>
-                      <div className="ml-auto">
-                        <div className="flex bg-white border border-[#296341] rounded-full overflow-hidden">
+                      <div className="ml-auto shrink-0">
+                        <div className="flex shrink-0 bg-white border border-[#296341] rounded-full overflow-hidden">
                           <button
                             onClick={() => {
                               if (invoice.paymentStatus !== 'PAID') {
@@ -380,12 +380,12 @@ export default function CashierPage() {
                               }
                             }}
                             disabled={isUpdating === invoice.id}
-                            className={`px-4 py-1 text-[15px] font-semibold transition-all ${invoice.paymentStatus === 'PAID' ? 'bg-[#18d240] text-white' : 'text-gray-400 hover:bg-gray-100'}`}
+                            className={`min-w-[88px] px-5 py-1.5 text-[15px] font-semibold whitespace-nowrap text-center transition-all ${invoice.paymentStatus === 'PAID' ? 'bg-[#18d240] text-white' : 'text-gray-400 hover:bg-gray-100'}`}
                           >PAID</button>
                           <button
                             onClick={() => { if (invoice.paymentStatus !== 'UNPAID') handleUpdatePaymentStatus(invoice.id, 'UNPAID'); }}
                             disabled={isUpdating === invoice.id}
-                            className={`px-4 py-1 text-[15px] font-semibold transition-all ${invoice.paymentStatus === 'UNPAID' ? 'bg-[#ff4747] text-white' : 'text-gray-400 hover:bg-gray-100'}`}
+                            className={`min-w-[88px] px-5 py-1.5 text-[15px] font-semibold whitespace-nowrap text-center transition-all ${invoice.paymentStatus === 'UNPAID' ? 'bg-[#ff4747] text-white' : 'text-gray-400 hover:bg-gray-100'}`}
                           >UNPAID</button>
                         </div>
                       </div>
