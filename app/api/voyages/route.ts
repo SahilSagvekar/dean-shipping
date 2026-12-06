@@ -179,6 +179,8 @@ export async function POST(request: NextRequest) {
                     toId: toLocation.id,
                     status: status || "SCHEDULED",
                     scheduleId: scheduleId || null,
+                    maxPassengers: Number.isInteger(parseInt(body.maxPassengers)) ? parseInt(body.maxPassengers) : null,
+                    maxCargoCapacity: Number.isInteger(parseInt(body.maxCargoCapacity)) ? parseInt(body.maxCargoCapacity) : null,
                 },
             });
 

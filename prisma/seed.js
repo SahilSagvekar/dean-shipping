@@ -109,19 +109,21 @@ async function main() {
     ];
 
     for (const price of priceData) {
-        await prisma.price.upsert({
+        // Price has no unique key, so look it up first
+        const existing = await prisma.price.findFirst({
             where: {
-                category_size_type_fromId_toId: {
-                    category: price.category,
-                    size: price.size,
-                    type: price.type || null,
-                    fromId: price.fromId,
-                    toId: price.toId,
-                },
+                category: price.category,
+                size: price.size,
+                type: price.type || null,
+                fromId: price.fromId,
+                toId: price.toId,
             },
-            update: { value: price.value },
-            create: price,
         });
+        if (existing) {
+            await prisma.price.update({ where: { id: existing.id }, data: { value: price.value } });
+        } else {
+            await prisma.price.create({ data: price });
+        }
     }
     console.log(`✅ Created ${priceData.length} prices`);
 

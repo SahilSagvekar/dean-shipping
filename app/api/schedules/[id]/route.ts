@@ -6,7 +6,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { requireStaff, createAuditLog, getClientIp } from "@/lib/auth";
+import { requireAdmin, createAuditLog, getClientIp } from "@/lib/auth";
+import { validateScheduleEvents } from "@/lib/schedule-validation";
 
 export async function GET(
     request: NextRequest,
@@ -39,7 +40,7 @@ export async function PATCH(
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) {
-    const result = await requireStaff(request);
+    const result = await requireAdmin(request);
     if (result instanceof NextResponse) return result;
 
     const { id } = await params;
@@ -47,6 +48,15 @@ export async function PATCH(
 
     try {
         const { events, ...scheduleData } = body;
+
+        // Validate BEFORE deleting the old events, so a bad save loses nothing
+        const eventErrors = validateScheduleEvents(events);
+        if (eventErrors.length > 0) {
+            return NextResponse.json(
+                { error: eventErrors.join(". "), errors: eventErrors },
+                { status: 400 }
+            );
+        }
 
         // Update schedule fields
         const updateData: any = {};
@@ -129,7 +139,7 @@ export async function DELETE(
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) {
-    const result = await requireStaff(request);
+    const result = await requireAdmin(request);
     if (result instanceof NextResponse) return result;
 
     const { id } = await params;

@@ -22,7 +22,16 @@ import { queuePendingCount } from "@/lib/offline-db";
 // TYPES
 // ============================================
 
-export type UserRole = "USER" | "AGENT" | "ADMIN";
+export type UserRole =
+    | "USER"
+    | "AGENT"
+    | "ADMIN"
+    | "SENIOR_MANAGER"
+    | "FREIGHT_SUPERVISOR"
+    | "FREIGHT_AGENT"
+    | "DOCK_MANAGER"
+    | "CASHIER_TICKETING_AGENT"
+    | "ACCOUNTS";
 
 export interface AuthUser {
     id: string;
@@ -234,8 +243,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (url: string, options: RequestInit = {}): Promise<Response> => {
         const headers = new Headers(options.headers);
 
-        if (token) {
-            headers.set("Authorization", `Bearer ${token}`);
+        // Use the in-memory token, or fall back to the saved one. Pages often
+        // fetch data in their first effect, before the token state has loaded.
+        let authToken = token;
+        if (!authToken && typeof window !== "undefined") {
+            try { authToken = localStorage.getItem("token"); } catch { /* ignore */ }
+        }
+        if (authToken) {
+            headers.set("Authorization", `Bearer ${authToken}`);
         }
 
         // Default to JSON content-type for non-FormData bodies

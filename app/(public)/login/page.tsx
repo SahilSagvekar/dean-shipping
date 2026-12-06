@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { usePhoneAuth } from "@/hooks/usePhoneAuth";
+import { useAuth } from "@/lib/auth-context";
 import svgPaths from "../../imports/svg-qkcs8auxd4";
 
 export default function Login() {
   const router = useRouter();
+  const { login } = useAuth();
   const { sendOtp, verifyOtp, loading, error } = usePhoneAuth();
 
   const [loginType, setLoginType] = useState<"user" | "agent" | "admin">("user");
@@ -75,18 +77,23 @@ export default function Login() {
   };
 
   const performLoginSuccess = (data: any) => {
-    localStorage.setItem("token", data.token);
-    localStorage.setItem("user", JSON.stringify(data.user));
+    // Update the auth context (also saves to localStorage) so the app knows
+    // the user is logged in immediately, without needing a page reload.
+    login(data.token, data.user);
 
     switch (data.user.role) {
       case "ADMIN":
         router.push("/admin/dashboard");
         break;
       case "AGENT":
-        router.push("/schedule-management");
+        router.push("/cargo-booking");
+        break;
+      case "USER":
+        router.push("/shipment");
         break;
       default:
-        router.push("/admin/dashboard");
+        // Other staff roles (cashier, dock manager, etc.)
+        router.push("/cargo-booking");
     }
   };
 
@@ -222,7 +229,7 @@ export default function Login() {
                         value={mobileNumber}
                         onChange={(e) => setMobileNumber(e.target.value)}
                         placeholder="Enter Mobile Number"
-                        className="flex-1 h-[47px] px-4 border border-black rounded-[5px] font-['Inter'] font-light text-xl md:text-[25px] text-[#585858] placeholder:text-[#585858]/50 focus:outline-none focus:ring-2 focus:ring-[#296341]"
+                        className="flex-1 min-w-0 h-[47px] px-4 border border-black rounded-[5px] font-['Inter'] font-light text-xl md:text-[25px] text-[#585858] placeholder:text-[#585858]/50 focus:outline-none focus:ring-2 focus:ring-[#296341]"
                       />
                     </div>
                   </div>

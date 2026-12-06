@@ -176,14 +176,14 @@ function ScheduleItem({ data, compact = false }: { data: Schedule; compact?: boo
                               </p>
                             )}
                             {stop.notes && (
-                              <p className={`${compact ? 'text-[10px]' : 'text-[12px]'} text-white/60 italic`}>({stop.notes})</p>
+                              <p className={`${compact ? 'text-[10px]' : 'text-[12px]'} text-white/60 italic break-words [overflow-wrap:anywhere]`}>({stop.notes})</p>
                             )}
                           </li>
                         ))}
                     </ul>
                   </div>
                 )}
-                {event.notes && <p className={`${compact ? 'text-[11px]' : 'text-[14px]'} font-medium text-white/80 italic`}>({event.notes})</p>}
+                {event.notes && <p className={`${compact ? 'text-[11px]' : 'text-[14px]'} font-medium text-white/80 italic break-words [overflow-wrap:anywhere]`}>({event.notes})</p>}
               </div>
             </div>
           );

@@ -5,7 +5,8 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { requireAuth, requireStaff, createAuditLog, getClientIp } from "@/lib/auth";
+import { requireAdmin, createAuditLog, getClientIp } from "@/lib/auth";
+import { validateScheduleEvents } from "@/lib/schedule-validation";
 
 export async function GET(request: NextRequest) {
     // Public route - anyone can view published schedules
@@ -77,7 +78,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-    const result = await requireStaff(request);
+    const result = await requireAdmin(request);
     if (result instanceof NextResponse) return result;
 
     try {
@@ -87,6 +88,14 @@ export async function POST(request: NextRequest) {
         if (!date || !weekday || !month || !shipName) {
             return NextResponse.json(
                 { error: "Missing required fields: date, weekday, month, shipName" },
+                { status: 400 }
+            );
+        }
+
+        const eventErrors = validateScheduleEvents(events);
+        if (eventErrors.length > 0) {
+            return NextResponse.json(
+                { error: eventErrors.join(". "), errors: eventErrors },
                 { status: 400 }
             );
         }

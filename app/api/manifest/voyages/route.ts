@@ -7,10 +7,10 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, requireStaff } from "@/lib/auth";
 
 export async function GET(request: NextRequest) {
-    const result = await requireAuth(request);
+    const result = await requireStaff(request);
     if (result instanceof NextResponse) return result;
 
     const { searchParams } = new URL(request.url);

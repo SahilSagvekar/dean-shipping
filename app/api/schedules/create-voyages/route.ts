@@ -11,7 +11,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { requireStaff, createAuditLog, getClientIp } from "@/lib/auth";
+import { requireAdmin, createAuditLog, getClientIp } from "@/lib/auth";
 
 interface VoyageStopData {
     locationId: string;
@@ -23,7 +23,7 @@ interface VoyageStopData {
 }
 
 export async function POST(request: NextRequest) {
-    const result = await requireStaff(request);
+    const result = await requireAdmin(request);
     if (result instanceof NextResponse) return result;
 
     try {

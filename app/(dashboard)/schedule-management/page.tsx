@@ -6,6 +6,7 @@ import imgLogo from "@/app/assets/0630bc807bbd9122cb449e66c33d18d13536d121.png";
 import imgHero from "@/app/assets/b493fe526d34a8d0e654480300ff88ab45d2dde1.png";
 import imgShipBg from "@/app/assets/cf53a64ce492864216e5a9b357abee066ed01103.png";
 import { useAuth } from "@/lib/auth-context";
+import { validateScheduleEvents, MAX_EVENT_NOTES } from "@/lib/schedule-validation";
 
 // Types
 interface ScheduleEventStop {
@@ -181,7 +182,7 @@ function ScheduleItem({ data, onEdit, compact = false }: { data: Schedule; onEdi
                     {stopsCount} stop{stopsCount > 1 ? 's' : ''}
                   </p>
                 )}
-                {event.notes && <p className={`${compact ? 'text-[11px]' : 'text-[14px]'} font-medium opacity-90`}>{event.notes}</p>}
+                {event.notes && <p className={`${compact ? 'text-[11px]' : 'text-[14px]'} font-medium opacity-90 break-words [overflow-wrap:anywhere]`}>{event.notes}</p>}
               </div>
             </div>
           );
@@ -315,6 +316,13 @@ function EditScheduleModal({
   };
 
   const handleSave = async () => {
+    if (!isHoliday) {
+      const problems = validateScheduleEvents(events);
+      if (problems.length > 0) {
+        alert(problems.join("\n"));
+        return;
+      }
+    }
     setIsSaving(true);
     try {
       const mappedEvents = isHoliday ? [] : events.map(event => ({
@@ -339,7 +347,7 @@ function EditScheduleModal({
       onClose();
     } catch (err) {
       console.error("Save error:", err);
-      alert("Failed to save");
+      alert(err instanceof Error && err.message ? err.message : "Failed to save");
     } finally {
       setIsSaving(false);
     }
@@ -459,7 +467,7 @@ function EditScheduleModal({
                           </div>
                           <div>
                             <label className="block text-sm font-medium mb-1">Notes</label>
-                            <input type="text" value={event.notes} onChange={(e) => updateEvent(ei, "notes", e.target.value)} placeholder="e.g., Dry Freight Only" className="w-full border border-gray-300 rounded-lg px-3 py-2" />
+                            <input type="text" maxLength={MAX_EVENT_NOTES} value={event.notes} onChange={(e) => updateEvent(ei, "notes", e.target.value)} placeholder="e.g., Dry Freight Only" className="w-full border border-gray-300 rounded-lg px-3 py-2" />
                           </div>
                         </div>
 
@@ -529,7 +537,7 @@ function EditScheduleModal({
                                     </div>
                                   </div>
                                   <div className="mt-2">
-                                    <input type="text" value={stop.notes} onChange={(e) => updateStop(ei, si, "notes", e.target.value)} placeholder="Stop notes (optional)" className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm" />
+                                    <input type="text" maxLength={MAX_EVENT_NOTES} value={stop.notes} onChange={(e) => updateStop(ei, si, "notes", e.target.value)} placeholder="Stop notes (optional)" className="w-full border border-gray-300 rounded px-2 py-1.5 text-sm" />
                                   </div>
                                 </div>
                               ))}

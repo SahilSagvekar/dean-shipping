@@ -124,7 +124,12 @@ export async function POST(request: NextRequest) {
         }
 
         // Check if user has the requested role
-        if (user.role !== role) {
+        // "agent" login is for every staff role except ADMIN (agent, cashier, dock manager, etc.)
+        const roleMatches =
+            role === "AGENT"
+                ? user.role !== "USER" && user.role !== "ADMIN"
+                : user.role === role;
+        if (!roleMatches) {
             return NextResponse.json(
                 { error: `No ${role.toLowerCase()} account found for this number` },
                 { status: 403 }

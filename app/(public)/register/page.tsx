@@ -3,11 +3,13 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/auth-context";
 import { usePhoneAuth } from "@/hooks/usePhoneAuth";
 import svgPaths from "@/app/imports/svg-vsq6m84fvq";
 
 export default function Signup() {
   const router = useRouter();
+  const { login } = useAuth();
   const { sendOtp, verifyOtp, resendOtp, clearError, loading, error } = usePhoneAuth();
 
   const [firstName, setFirstName] = useState("");
@@ -142,9 +144,8 @@ export default function Signup() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Registration failed");
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("user", JSON.stringify(data.user));
-      router.push("/admin/dashboard");
+      login(data.token, data.user);
+      router.push("/shipment");
     } catch (err: any) {
       setApiError(err.message || "Registration failed. Please try again.");
     } finally {

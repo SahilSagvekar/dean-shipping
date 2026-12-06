@@ -52,6 +52,15 @@ function checkRateLimit(
     return { allowed: true, remaining: maxAttempts - entry.count };
 }
 
+// Behind nginx the proxy appends the real client IP as the LAST x-forwarded-for entry.
+// The first entry is client-controlled and can be rotated to dodge rate limits.
+function getClientIp(request: NextRequest): string {
+    const real = request.headers.get("x-real-ip");
+    if (real) return real.trim();
+    const parts = request.headers.get("x-forwarded-for")?.split(",").map((p) => p.trim()).filter(Boolean);
+    return parts && parts.length ? parts[parts.length - 1] : "unknown";
+}
+
 export function middleware(request: NextRequest) {
     const { pathname } = request.nextUrl;
 
@@ -60,10 +69,7 @@ export function middleware(request: NextRequest) {
         pathname.startsWith("/api/auth/login") ||
         pathname.startsWith("/api/auth/register")
     ) {
-        const ip =
-            request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-            request.headers.get("x-real-ip") ||
-            "unknown";
+        const ip = getClientIp(request);
 
         const { allowed, remaining } = checkRateLimit(
             `auth:${ip}`,
@@ -92,10 +98,7 @@ export function middleware(request: NextRequest) {
 
     // Rate limit upload endpoint (more generous)
     if (pathname.startsWith("/api/upload")) {
-        const ip =
-            request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-            request.headers.get("x-real-ip") ||
-            "unknown";
+        const ip = getClientIp(request);
 
         const { allowed } = checkRateLimit(
             `upload:${ip}`,

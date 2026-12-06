@@ -3,7 +3,8 @@
 import { SidebarProvider, Sidebar, HamburgerButton } from "@/components/sidebar";
 import { useAuth } from "@/lib/auth-context";
 import { OfflineProvider } from "@/lib/offline-context";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect } from "react";
 
 function UserFooter() {
     const { user } = useAuth();
@@ -27,6 +28,22 @@ function UserFooter() {
 }
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+    const { isLoading, isAuthenticated } = useAuth();
+    const router = useRouter();
+
+    // Not logged in: send to the login page instead of showing the dashboard shell.
+    useEffect(() => {
+        if (!isLoading && !isAuthenticated) router.replace("/login");
+    }, [isLoading, isAuthenticated, router]);
+
+    if (isLoading || !isAuthenticated) {
+        return (
+            <div className="flex items-center justify-center h-screen">
+                <div className="w-10 h-10 border-4 border-[#296341] border-t-transparent rounded-full animate-spin" />
+            </div>
+        );
+    }
+
     return (
         <SidebarProvider>
             <div className="bg-[#fcfdfd] h-screen flex flex-col lg:flex-row overflow-hidden">

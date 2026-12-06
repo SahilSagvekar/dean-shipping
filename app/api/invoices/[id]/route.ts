@@ -6,7 +6,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { requireAuth, requireStaff, createAuditLog, getClientIp } from "@/lib/auth";
+import { authenticateRequest, requireAuth, requireStaff, createAuditLog, getClientIp } from "@/lib/auth";
 
 export async function GET(
     request: NextRequest,
@@ -73,6 +73,49 @@ export async function GET(
 
     if (!invoice) {
         return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
+    }
+
+    // The Pay Now page looks invoices up without login, so this stays reachable.
+    // Staff and the invoice owner get everything. Anyone else gets only what is
+    // needed to pay: no email, phone, photos, ID documents or contact details.
+    const viewer = await authenticateRequest(request);
+    const isStaffViewer = !!viewer && viewer.role !== "USER";
+    const isOwner = !!viewer && viewer.id === invoice.userId;
+    if (!isStaffViewer && !isOwner) {
+        const cb: any = invoice.cargoBooking;
+        const pb: any = invoice.passengerBooking;
+        return NextResponse.json({
+            invoice: {
+                id: invoice.id,
+                invoiceNo: invoice.invoiceNo,
+                subtotal: invoice.subtotal,
+                vatPercent: invoice.vatPercent,
+                vatAmount: invoice.vatAmount,
+                totalAmount: invoice.totalAmount,
+                paidAmount: invoice.paidAmount,
+                paymentStatus: invoice.paymentStatus,
+                paymentMode: invoice.paymentMode,
+                paidAt: invoice.paidAt,
+                user: invoice.user
+                    ? { firstName: invoice.user.firstName, lastName: (invoice.user.lastName || "").charAt(0) }
+                    : null,
+                cargoBooking: cb ? {
+                    fromLocation: cb.fromLocation,
+                    toLocation: cb.toLocation,
+                    service: cb.service,
+                    items: (cb.items || []).map((i: any) => ({
+                        itemType: i.itemType, quantity: i.quantity, unitPrice: i.unitPrice, total: i.total,
+                    })),
+                } : null,
+                passengerBooking: pb ? {
+                    fromLocation: pb.fromLocation,
+                    toLocation: pb.toLocation,
+                    adultCount: pb.adultCount,
+                    childCount: pb.childCount,
+                    infantCount: pb.infantCount,
+                } : null,
+            },
+        });
     }
 
     return NextResponse.json({ invoice });

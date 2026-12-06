@@ -5,11 +5,11 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { requireAuth, createAuditLog, getClientIp } from "@/lib/auth";
+import { requireAuth, createAuditLog, getClientIp, requireStaff } from "@/lib/auth";
 import { sendEmail } from "@/lib/email";
 
 export async function GET(request: NextRequest) {
-    const result = await requireAuth(request);
+    const result = await requireStaff(request);
     if (result instanceof NextResponse) return result;
 
     const { searchParams } = new URL(request.url);
@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-    const result = await requireAuth(request);
+    const result = await requireStaff(request);
     if (result instanceof NextResponse) return result;
 
     try {
@@ -166,4 +166,4 @@ export async function POST(request: NextRequest) {
         console.error("Create incident error:", error);
         return NextResponse.json({ error: "Failed to create incident" }, { status: 500 });
     }
-}
+}

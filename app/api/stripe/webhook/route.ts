@@ -179,6 +179,26 @@ export async function POST(request: NextRequest) {
                 return NextResponse.json({ received: true });
             }
 
+            // Only mark PAID when Stripe really collected the full amount
+            const amountPaid = session.amount_total != null ? session.amount_total / 100 : invoice.totalAmount;
+            if (session.payment_status && session.payment_status !== "paid") {
+                console.warn(`Invoice ${invoice.invoiceNo}: Stripe payment_status is ${session.payment_status}, not marking paid`);
+                return NextResponse.json({ received: true });
+            }
+            const fullyPaid = amountPaid + 0.01 >= invoice.totalAmount;
+            if (!fullyPaid) {
+                console.error(`Invoice ${invoice.invoiceNo}: paid ${amountPaid} of ${invoice.totalAmount}, marking PARTIAL`);
+                await prisma.invoice.update({
+                    where: { id: invoice.id },
+                    data: {
+                        paymentStatus: "PARTIAL",
+                        paymentMode: "Online (Stripe)",
+                        paidAmount: (invoice.paidAmount || 0) + amountPaid,
+                    },
+                });
+                return NextResponse.json({ received: true });
+            }
+
             // Mark invoice as PAID
             await prisma.$transaction(async (tx) => {
                 await tx.invoice.update({

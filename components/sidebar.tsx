@@ -102,32 +102,39 @@ export interface NavItem {
   title: string;
   href: string;
   icon: any;
+  /** Only shown to ADMIN users */
+  adminOnly?: boolean;
 }
 
 export const navigationItems: NavItem[] = [
   {
     title: "Dashboard Overview",
     href: "/admin/dashboard",
+    adminOnly: true,
     icon: LayoutDashboard,
   },
   {
     title: "User Management",
     href: "/admin/user-management",
+    adminOnly: true,
     icon: Users,
   },
   {
     title: "Agent Management",
     href: "/admin/agent-management",
+    adminOnly: true,
     icon: UserCog,
   },
   {
     title: "Admin Management",
     href: "/admin/admin-management",
+    adminOnly: true,
     icon: ShieldCheck,
   },
   {
     title: "Schedule Management",
     href: "/schedule-management",
+    adminOnly: true,
     icon: Ship,
   },
   {
@@ -279,9 +286,11 @@ export function Sidebar({
 
         {/* Navigation */}
         <nav className="flex-1 overflow-y-auto py-4 space-y-0.5">
-          {navigationItems.map((item) => (
+          {navigationItems
+            .filter((item) => !item.adminOnly || user?.role === "ADMIN")
+            .map((item) => (
             <SidebarNavItem key={item.href} item={item} onClick={close} />
-          ))}
+            ))}
         </nav>
 
         {/* User Footer */}

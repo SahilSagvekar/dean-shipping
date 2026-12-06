@@ -6,7 +6,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getGlobalVatRate } from "@/lib/get-vat";
-import { requireAuth, createAuditLog, getClientIp } from "@/lib/auth";
+import { requireAuth, requireStaff, createAuditLog, getClientIp } from "@/lib/auth";
 
 import { getNextInvoiceNumber } from "@/lib/invoice";
 import { sendEmail } from "@/lib/email";
@@ -75,7 +75,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-    const result = await requireAuth(request);
+    const result = await requireStaff(request);
     if (result instanceof NextResponse) return result;
 
     try {
@@ -228,6 +228,30 @@ export async function POST(request: NextRequest) {
 
         if (service === 'BUNDLE' && itemLocation && !VALID_ITEM_LOCATIONS.includes(itemLocation)) {
             errors.push(`Invalid item location. Must be one of: ${VALID_ITEM_LOCATIONS.join(', ')}`);
+        }
+
+        // Numbers must make sense: no negative or zero quantities, no negative prices
+        (items || []).forEach((item: any, i: number) => {
+            const q = Number(item.quantity);
+            const u = Number(item.unitPrice);
+            const t = item.total === undefined || item.total === "" ? 0 : Number(item.total);
+            if (!Number.isInteger(q) || q < 1) errors.push(`Item ${i + 1}: quantity must be a whole number of at least 1`);
+            if (!Number.isFinite(u) || u < 0) errors.push(`Item ${i + 1}: price cannot be negative`);
+            if (!Number.isFinite(t) || t < 0) errors.push(`Item ${i + 1}: total cannot be negative`);
+        });
+        if (additionalServicePrice !== undefined && additionalServicePrice !== "" && !(Number(additionalServicePrice) >= 0)) {
+            errors.push("Additional service price cannot be negative");
+        }
+
+        // Voyage capacity
+        if (voyageId) {
+            const voyage = await prisma.voyage.findUnique({ where: { id: voyageId }, select: { maxCargoCapacity: true } });
+            if (!voyage) {
+                errors.push("Voyage not found");
+            } else if (voyage.maxCargoCapacity != null) {
+                const used = await prisma.cargoBooking.count({ where: { voyageId, isTrashed: false } });
+                if (used >= voyage.maxCargoCapacity) errors.push("This voyage is full for cargo");
+            }
         }
 
         if (errors.length > 0) {

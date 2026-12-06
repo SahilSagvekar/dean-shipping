@@ -91,6 +91,12 @@ export async function PATCH(
         const user = await prisma.user.update({
             where: { id },
             data: updateData,
+            // Never send the password hash (or other internals) back to the browser
+            select: {
+                id: true, firstName: true, lastName: true, email: true,
+                countryCode: true, mobileNumber: true, role: true, designation: true,
+                agentCode: true, avatarUrl: true, isActive: true, createdAt: true, updatedAt: true,
+            },
         });
 
         await createAuditLog({

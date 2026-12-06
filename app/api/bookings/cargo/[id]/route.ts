@@ -6,7 +6,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { requireAuth, createAuditLog, getClientIp } from "@/lib/auth";
+import { requireAuth, requireStaff, createAuditLog, getClientIp } from "@/lib/auth";
 
 import { syncInvoiceNumberEverywhere } from "@/lib/invoice";
 
@@ -47,7 +47,7 @@ export async function PATCH(
     request: NextRequest,
     { params }: { params: Promise<{ id: string }> }
 ) {
-    const result = await requireAuth(request);
+    const result = await requireStaff(request);
     if (result instanceof NextResponse) return result;
 
     const { id } = await params;

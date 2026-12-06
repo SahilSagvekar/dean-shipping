@@ -6,7 +6,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getGlobalVatRate } from "@/lib/get-vat";
-import { requireAuth, createAuditLog, getClientIp } from "@/lib/auth";
+import { requireAuth, requireStaff, createAuditLog, getClientIp } from "@/lib/auth";
 
 import { getNextInvoiceNumber } from "@/lib/invoice";
 import { sendEmail } from "@/lib/email";
@@ -69,7 +69,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-    const result = await requireAuth(request);
+    const result = await requireStaff(request);
     if (result instanceof NextResponse) return result;
 
     try {
@@ -109,10 +109,33 @@ export async function POST(request: NextRequest) {
         const infants = parseInt(infantCount) || 0;
         const children = parseInt(childCount) || 0;
         const adults = parseInt(adultCount) || 0;
+        if (infants < 0 || children < 0 || adults < 0) {
+            errors.push("Passenger counts cannot be negative");
+        }
+        if (totalAmount !== undefined && totalAmount !== "" && !(Number(totalAmount) >= 0)) {
+            errors.push("Total amount cannot be negative");
+        }
         const totalPassengers = infants + children + adults;
 
         if (totalPassengers === 0) {
             errors.push("At least one passenger is required");
+        }
+
+        // Voyage capacity
+        if (voyageId && errors.length === 0) {
+            const voyage = await prisma.voyage.findUnique({ where: { id: voyageId }, select: { maxPassengers: true } });
+            if (!voyage) {
+                errors.push("Voyage not found");
+            } else if (voyage.maxPassengers != null) {
+                const agg = await prisma.passengerBooking.aggregate({
+                    where: { voyageId, isTrashed: false },
+                    _sum: { adultCount: true, childCount: true, infantCount: true },
+                });
+                const used = (agg._sum.adultCount || 0) + (agg._sum.childCount || 0) + (agg._sum.infantCount || 0);
+                if (used + totalPassengers > voyage.maxPassengers) {
+                    errors.push(`Not enough space: ${Math.max(0, voyage.maxPassengers - used)} passenger place(s) left on this voyage`);
+                }
+            }
         }
 
         if (errors.length > 0) {
