@@ -1598,9 +1598,12 @@ export default function CargoBooking() {
 
           // Attempt matching (exact string match or case-insensitive, ignoring spaces/hyphens)
           const normalize = (s: string) => s.toLowerCase().replace(/[\s_-]/g, "");
-          matchedPrice = prices.find(
-            (p: any) => normalize(p.size) === normalize(currentSize),
-          );
+          // Also ignore a trailing unit so "45" matches "45FT" / "45 ft" / "45'"
+          const stripUnit = (s: string) =>
+            normalize(s).replace(/(\d)(feet|foot|ft|')(?=hc|$)/g, "$1");
+          matchedPrice =
+            prices.find((p: any) => normalize(p.size) === normalize(currentSize)) ||
+            prices.find((p: any) => stripUnit(p.size) === stripUnit(currentSize));
 
           const sizeChosen = !!(
             (service === "CONTAINER" && containerSize) ||
