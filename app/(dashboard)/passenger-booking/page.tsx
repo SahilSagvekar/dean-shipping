@@ -32,6 +32,7 @@ import { toast } from 'sonner';
 import imgBookingIllustration from "@/app/assets/cfa31b3ce2eb14a48a0ef2738b4164b16c74ab53.png";
 import imgDriversLicense from "@/app/assets/10ad04e365367f2edb1a23ad5021caa2d9bfde6f.png";
 import imgLogo from "@/app/assets/0630bc807bbd9122cb449e66c33d18d13536d121.png";
+import VoyageSelect from "@/components/VoyageSelect";
 
 interface Location {
   id: string;
@@ -852,10 +853,10 @@ function PassengerBookingContent() {
                 Voyage Assignment <span className="text-red-500">*</span>
               </label>
               <div className="relative">
-                <select
+                <VoyageSelect
+                  voyages={upcomingVoyages}
                   value={selectedVoyageId}
-                  onChange={(e) => {
-                    const vid = e.target.value;
+                  onChange={(vid: string) => {
                     setSelectedVoyageId(vid);
                     if (!vid) {
                       // Cleared selection — reset to default locations
@@ -910,17 +911,10 @@ function PassengerBookingContent() {
                       }
                     }
                   }}
-                  disabled={isLoadingVoyages}
-                  className="w-full h-14 bg-white border-2 border-[#132540] rounded-xl px-6 shadow-sm appearance-none outline-none focus:ring-4 focus:ring-[#296341]/10 text-lg font-black text-[#132540] disabled:bg-gray-100 disabled:opacity-50"
-                >
-                  <option value="">SELECT UPCOMING VOYAGE</option>
-                  {upcomingVoyages.map(v => (
-                    <option key={v.id} value={v.id}>
-                      VOYAGE #{v.voyageNo} — {v.shipName} ({new Date(v.date).toLocaleDateString()})
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="absolute right-6 top-1/2 -translate-y-1/2 text-[#296341] w-6 h-6 pointer-events-none" />
+                  loading={isLoadingVoyages}
+                  placeholder="SELECT UPCOMING VOYAGE"
+                  className="w-full h-14 bg-white border-2 border-[#132540] rounded-xl px-6 shadow-sm text-lg font-black text-[#132540]"
+                />
               </div>
               {isLoadingVoyages && (
                 <div className="flex items-center gap-2 text-gray-400 font-bold italic text-sm">

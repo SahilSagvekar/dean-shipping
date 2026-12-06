@@ -49,6 +49,7 @@ import imgContainer from "@/app/assets/5edceaf79f7be705450710aa82c190c67fbcaf62.
 import imgPassport from "@/app/assets/bbad37ee24906289e97d640c601d7cafe55963b5.png";
 import imgIdCard from "@/app/assets/10ad04e365367f2edb1a23ad5021caa2d9bfde6f.png";
 import imgLogo from "@/app/assets/0630bc807bbd9122cb449e66c33d18d13536d121.png";
+import VoyageSelect from "@/components/VoyageSelect";
 
 // ============================================================================
 // TYPES & INTERFACES
@@ -2953,20 +2954,18 @@ export default function CargoBooking() {
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 md:p-8 mb-8">
           {/* Voyage Selector */}
           <div className="mb-6">
-            <BoxedSelectField
-              label="Voyage"
-              value={selectedVoyageId}
-              onChange={handleVoyageSelect}
-              icon={<Ship className="w-5 h-5" />}
-              disabled={isLoadingVoyages}
-              options={
-                isLoadingVoyages
-                  ? [{ value: "", label: "Loading voyages..." }]
-                  : voyageOptions.length === 1
-                    ? [{ value: "", label: "No upcoming voyages available" }]
-                    : voyageOptions
-              }
-            />
+            <div className="space-y-2">
+              <label className="text-[14px] font-bold text-gray-500 uppercase tracking-wide flex items-center gap-2">
+                <span className="text-[#296341]"><Ship className="w-5 h-5" /></span> Voyage
+              </label>
+              <VoyageSelect
+                voyages={upcomingVoyages}
+                value={selectedVoyageId}
+                onChange={handleVoyageSelect}
+                loading={isLoadingVoyages}
+                className="w-full h-[48px] bg-white border border-gray-200 rounded-lg shadow-sm text-[16px] font-bold px-4"
+              />
+            </div>
           </div>
 
           {/* Selected Voyage Info */}

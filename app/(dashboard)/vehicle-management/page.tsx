@@ -12,6 +12,7 @@ import {
 import DashboardBanner from "@/components/ui/DashboardBanner";
 import image2 from "@/app/assets/cc1821c6ea8a81adb203fcf9b1bb2ee371bbcbed.png";
 import imgLogo from "@/app/assets/0630bc807bbd9122cb449e66c33d18d13536d121.png";
+import VoyageSelect from "@/components/VoyageSelect";
 import {
   cacheGet, cacheSet, queueAdd, generateLocalId,
   type CachedVehicle, type CachedVoyage,
@@ -809,10 +810,7 @@ export default function VehicleWaitlistPage() {
               <label className="text-sm font-bold text-[#296341] uppercase tracking-wider">Linked Voyage (Optional)</label>
               <div className="relative group">
                 <div className="absolute left-4 top-1/2 -translate-y-1/2 text-[#296341]"><Ship className="w-5 h-5" /></div>
-                <select value={selectedVoyageId} onChange={(e) => handleVoyageSelect(e.target.value)} disabled={isLoadingVoyages} className="w-full bg-white border-2 border-[#296341] rounded-xl pl-12 pr-10 py-3 text-lg font-bold text-gray-800 outline-none focus:ring-4 focus:ring-[#296341]/10 transition-all appearance-none cursor-pointer disabled:opacity-60">
-                  <option value="">-- No Voyage Selected --</option>
-                  {upcomingVoyages.map(v => <option key={v.id} value={v.id}>{v.voyageNo} - {v.ship?.name || v.shipName || "Vessel"} ({v.date ? new Date(v.date).toLocaleDateString() : "No date"})</option>)}
-                </select>
+                <VoyageSelect voyages={upcomingVoyages} value={selectedVoyageId} onChange={handleVoyageSelect} loading={isLoadingVoyages} placeholder="-- No Voyage Selected --" className="w-full bg-white border-2 border-[#296341] rounded-xl pl-12 pr-4 py-3 text-lg font-bold text-gray-800" />
                 <div className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"><ChevronDown className="w-5 h-5" /></div>
               </div>
               {selectedVoyage && (

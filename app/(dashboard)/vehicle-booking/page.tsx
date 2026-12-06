@@ -23,6 +23,7 @@ import {
 import  DashboardBanner from "@/components/ui/DashboardBanner";
 import imgIllustration from "@/app/assets/fc4d24c0a5d260c8ee523edd7416ec133186b7d1.png";
 import imgLogo from "@/app/assets/0630bc807bbd9122cb449e66c33d18d13536d121.png";
+import VoyageSelect from "@/components/VoyageSelect";
 
 // ── Types ──────────────────────────────────────────────
 
@@ -487,33 +488,7 @@ function VehicleBookingContent() {
                   <Ship className="w-5 h-5 text-[#296341]" /> Select Voyage
                 </label>
                 <div className="relative">
-                  <select
-                    value={selectedVoyageId}
-                    onChange={(e) => handleVoyageSelect(e.target.value)}
-                    disabled={isLoadingVoyages}
-                    className="w-full h-12 md:h-[50px] bg-white border border-gray-200 rounded-md px-4 shadow-sm appearance-none outline-none focus:ring-2 focus:ring-[#296341] text-base md:text-[18px]"
-                  >
-                    <option value="">
-                      {isLoadingVoyages
-                        ? "Loading voyages..."
-                        : "— Select upcoming voyage —"}
-                    </option>
-                    {upcomingVoyages.map((v) => {
-                      const dateStr = new Date(v.date).toLocaleDateString(
-                        "en-GB",
-                        { day: "2-digit", month: "short", year: "numeric" }
-                      );
-                      const route =
-                        v.stops && v.stops.length > 0
-                          ? v.stops.map((s) => s.location.code).join(" → ")
-                          : `${v.from?.code || "?"} → ${v.to?.code || "?"}`;
-                      return (
-                        <option key={v.id} value={v.id}>
-                          Voyage #{v.voyageNo} — {dateStr} — {v.shipName} ({route})
-                        </option>
-                      );
-                    })}
-                  </select>
+                  <VoyageSelect voyages={upcomingVoyages} value={selectedVoyageId} onChange={handleVoyageSelect} loading={isLoadingVoyages} placeholder="— Select upcoming voyage —" className="w-full h-12 md:h-[50px] bg-white border border-gray-200 rounded-md px-4 shadow-sm text-base md:text-[18px]" />
                   <ChevronDown className="absolute right-4 top-1/2 -translate-y-1/2 text-[#296341]" />
                 </div>
                 {selectedVoyageId && (
