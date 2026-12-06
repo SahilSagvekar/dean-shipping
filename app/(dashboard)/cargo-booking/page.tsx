@@ -1399,7 +1399,14 @@ export default function CargoBooking() {
     live: false,
   });
   const [value, setValue] = useState("");
-  const [price, setPrice] = useState("");
+  const [price, setPriceState] = useState("");
+  // True once the person typed/picked a price themselves: auto-fill must not overwrite it
+  const priceTouched = useRef(false);
+  const [priceWarning, setPriceWarning] = useState("");
+  const setPrice = (v: string) => {
+    priceTouched.current = true;
+    setPriceState(v);
+  };
   const [fromLocation, setFromLocation] = useState("");
   const [toLocation, setToLocation] = useState("");
   const [bookingDate, setBookingDate] = useState(
@@ -1551,6 +1558,11 @@ export default function CargoBooking() {
     }
   }, [user]);
 
+  // A different route or service starts a fresh price (typed price no longer applies)
+  useEffect(() => {
+    priceTouched.current = false;
+  }, [service, boxSubType, fromLocation, toLocation, selectedCustomCategoryId]);
+
   // Fetch Available Prices based on route and service
   useEffect(() => {
     async function fetchPrices() {
@@ -1590,22 +1602,36 @@ export default function CargoBooking() {
             (p: any) => normalize(p.size) === normalize(currentSize),
           );
 
+          const sizeChosen = !!(
+            (service === "CONTAINER" && containerSize) ||
+            (service === "PALLET" && palletHeight) ||
+            (service === "BUNDLE" && bundleLength) ||
+            (service === "ENVELOPE" && envelopeType) ||
+            (!["CONTAINER", "PALLET", "BUNDLE", "ENVELOPE"].includes(service) && cargoSize)
+          );
+
           if (matchedPrice) {
-            setPrice(String(matchedPrice.value));
-          } else if (prices.length > 0) {
-            // If no exact size match but we have prices, use the first one as a fallback
-            setPrice(String(prices[0].value));
-            // Only update the size state if the user hasn't selected one yet —
-            // never overwrite a user's explicit size selection
+            setPriceWarning("");
+            if (!priceTouched.current) setPriceState(String(matchedPrice.value));
+          } else if (prices.length > 0 && !sizeChosen) {
+            // No size picked yet: take the first listed price and its size together
+            if (!priceTouched.current) setPriceState(String(prices[0].value));
+            setPriceWarning("");
             const fallbackSize = prices[0].size;
             if (service === "CONTAINER" && !containerSize) setContainerSize(fallbackSize);
             else if (service === "PALLET" && !palletHeight) setPalletHeight(fallbackSize);
             else if (service === "BUNDLE" && !bundleLength) setBundleLength(fallbackSize);
             else if (service === "ENVELOPE" && !envelopeType) setEnvelopeType(fallbackSize);
             else if (!containerSize && !palletHeight && !bundleLength && !envelopeType) setCargoSize(fallbackSize);
+          } else if (prices.length > 0) {
+            // A size is chosen but has no price on this route: never guess another size's price
+            if (!priceTouched.current) setPriceState("");
+            setPriceWarning(
+              `No price set for "${currentSize}" on this route. Enter the price manually or pick one from the list (${prices.map((p: any) => p.size).join(", ")}).`,
+            );
           } else {
-            // If no prices at all for this route, clear the price so they can enter it manually
-            setPrice("");
+            if (!priceTouched.current) setPriceState("");
+            setPriceWarning("No prices are set for this route and service. Enter the price manually.");
           }
         }
       } catch (err) {
@@ -1624,7 +1650,7 @@ export default function CargoBooking() {
                   (p.from.code === toLocation && p.to.code === fromLocation)),
             );
             setAvailablePrices(prices);
-            if (prices.length > 0) setPrice(String(prices[0].value));
+            if (prices.length > 0 && !priceTouched.current) setPriceState(String(prices[0].value));
           }
         } catch {
           /* ignore */
@@ -2127,7 +2153,9 @@ export default function CargoBooking() {
     setCargoSize("Medium");
     setFlags({ fragile: false, hazardous: false, live: false });
     setValue("");
-    setPrice("");
+    priceTouched.current = false;
+    setPriceState("");
+    setPriceWarning("");
     setDamageFound("");
     setDamageLocation("");
     setComment("");
@@ -2932,6 +2960,11 @@ export default function CargoBooking() {
 
         {/* Dynamic Form Section */}
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 md:p-8 mb-8">
+          {priceWarning && (
+            <div className="mb-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">
+              {priceWarning}
+            </div>
+          )}
           {renderServiceFields()}
         </div>
 
